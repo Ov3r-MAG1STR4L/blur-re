@@ -131,9 +131,71 @@ class KSLF:
         self.records[k] = [idx, chunks, bytes(data), strings]
 
     def add_external(self, hash_, type_name):
-        """Index slot for a record living in another file (appended: hash must be above all others)."""
+        """Index slot for a record living in another file (appended: hash must be above all others, otherwise call
+        resort_index() before build(): an unsorted index crashes the game at start, seen 2026-11-26)."""
         self.index.append((hash_, self.type_index(type_name), 0xFFFF))
         return len(self.index) - 1
+
+    def _slot_offsets(self, k):
+        """offsets (in record k's data) of every u32 index slot reference (field flag low byte 5) of record k"""
+        x = self.x
+        if not hasattr(x, "_flds"):
+            next(x.records())                              # builds x._ts, x._flds, x._parent
+        ts = x._ts
+        ch, o = [], 0
+        for t, n, z in self.records[k][1]:
+            esz = 4 if z else ts[t][5]
+            ch.append((t, n, o, esz))
+            o += esz * n
+        d, out, seen = self.records[k][2], set(), set()
+
+        def value(t, at, low):
+            if (t, at, low) in seen:
+                return
+            seen.add((t, at, low))
+            if low == 3 or (low == 0 and ts[t][3] == 3):
+                return struct_(t, at)
+            if low not in (4, 5):
+                return
+            u = struct.unpack_from("<I", d, at)[0]
+            if u == 0xFFFFFFFF:
+                return
+            if low == 5:
+                out.add(at)
+            elif (u & 0xFFFF) < len(ch) and (u >> 16) < ch[u & 0xFFFF][1]:     # intra pointer
+                t2, _, o2, esz = ch[u & 0xFFFF]
+                value(t2, o2 + (u >> 16) * esz, 3 if ts[t2][3] == 3 else 0)
+
+        def struct_(t, at):
+            if x._parent[t] is not None:
+                struct_(x._parent[t], at)
+            for _, ft, fo, fl in x._flds[t]:
+                low = fl & 0xFF
+                if fl & 0x100:
+                    ref, n = struct.unpack_from("<II", d, at + fo)
+                    if n and (ref & 0xFFFF) < len(ch):
+                        ct, _, co, sz = ch[ref & 0xFFFF]
+                        for i in range(n):
+                            value(ct, co + ((ref >> 16) + i) * sz, low)
+                else:
+                    value(ft, at + fo, low)
+
+        struct_(ch[0][0], ch[0][2])
+        return sorted(out)
+
+    def resort_index(self):
+        """sort the index by hash again (the game looks hashes up in it; add_external appends) and renumber every
+        slot: each record's own slot and every slot reference inside the records"""
+        order = sorted(range(len(self.index)), key=lambda s: self.index[s][0])
+        new_of = {old: new for new, old in enumerate(order)}
+        if all(o == n for o, n in new_of.items()):
+            return
+        for k, (idx, chunks, data, strings) in enumerate(self.records):
+            b = bytearray(data)
+            for at in self._slot_offsets(k):
+                struct.pack_into("<I", b, at, new_of[struct.unpack_from("<I", b, at)[0]])
+            self.records[k] = [new_of[idx], chunks, bytes(b), strings]
+        self.index = [self.index[s] for s in order]
 
     def _refs(self, t, o, out, seen):
         """Collect ('arr'|'ptr', blob offset) of every array descriptor / intra pointer reachable in the

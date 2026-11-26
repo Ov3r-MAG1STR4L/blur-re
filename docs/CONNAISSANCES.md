@@ -1911,6 +1911,12 @@ Outil : `nfs_diag/pc_diag.py STM WORLD SPOTS LEVELPHYSICS_ORIGINAL` (lecture seu
   (`kslfwrite.set_array_ref`), 25 fiches changées, les ~400 fiches de Map Builder gardées. Sauvegardes
   `*.avant_20261126`. Noms et `Index` laissés (cohérents avec le `.loc` installé). `multiplayer.bin` non vérifié.
 - **Leçon** : après une installation Map Builder dans `Blur_test`, vérifier les fiches reverse d'`amax.bin`.
+- **Plantage au lancement (2026-11-26, Confirmé par l'utilisateur)** : la 1re correction ajoutait 53 entrées externes
+  (`@ffff0004`…) **en fin d'index**, après celles de Map Builder (jusqu'à `0xffffff7d`) : index non trié → le jeu
+  plante tout de suite (recherche par hash). `kslfwrite.resort_index()` retrie l'index et renumérote chaque slot
+  (slot propre de chaque fiche = `item.idx`, et toute référence `low == 5`, en ligne, en tableau ou via pointeur
+  interne). Contrôle : relu, toutes les fiches ont les mêmes valeurs, types et hashes (seuls les noms `#slot` des
+  fiches sans nom bougent). **Règle** : `add_external` avec un hash plus petit que le max → `resort_index()`.
 - Promenade Loop : `uk_brighton_1.aid` d'origine remis (le `.aid` de `lap2aid` gardé en `.aid.lap2aid`).
 
 ## Pack LAN pour les autres joueurs (2026-11-05)
