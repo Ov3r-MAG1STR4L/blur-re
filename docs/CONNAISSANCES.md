@@ -1914,6 +1914,22 @@ Outil : `nfs_diag/pc_diag.py STM WORLD SPOTS LEVELPHYSICS_ORIGINAL` (lecture seu
 - **Piste (idée de l'utilisateur)** : trouver quel décor appartient à quelle route ; on pourrait retirer un obstacle
   (tremplin) au lieu d'ajouter murs et plateformes, et créer de nouveaux circuits sur les maps.
 
+## Obstacle solide propre à une route reverse : objets `Fixed` (2026-11-26, Confirmé en jeu)
+
+- `DynamicObjDef.PhysType` : Dynamic 748, Kinematic 24, None 22, **Fixed 6** (poteaux télégraphiques de Gràcia
+  A-D, `RustyTruck01` d'Amboy `#1559` hash `0x4B65B08F`, chariot élévateur des docks).
+- Test : 10 `RustyTruck01` (tous les 4 m sur 40 m du tracé `edits/route66r_path1.json`) ajoutés comme
+  `DynamicObjActor` aux **seules** listes clonées de Route 66 R (`0xffff0c01` solo, `0xffff0c04` multi), collision
+  d'Amboy d'origine. **Résultat (utilisateur)** : les camions bloquent sur Route 66 R et sont absents de Route 66.
+  Le modèle s'affiche alors qu'il n'est posé nulle part ailleurs sur Amboy.
+- Méthode : `neon.add_actors` modifié (script du 2026-11-26) : le hash de la définition est plus petit que le max de
+  l'index de l'actorpack → `add_external` puis `kslfwrite.resort_index()`.
+- **Piège** : `neon.LISTS = ["#354", "#357"]` désigne les listes par numéro de slot ; après un `resort_index`
+  elles deviennent `#355` / `#358`. Désigner les listes par **hash** (`0xffff0c01` / `0xffff0c04`).
+- Conséquence : les murs / rampes d'une reverse peuvent être des objets de ses listes, sans toucher à la collision
+  (ni aux routes d'origine). Reste à savoir d'où vient la collision d'un `.model` (pour un mur à nous) et si un
+  objet peut servir de **rampe** (surface roulable).
+
 ## Grilles reverse cassées par Map Builder (2026-11-26, Fort)
 
 - Symptôme : sur les reverse, voitures hors route, empilées, chute au départ.
