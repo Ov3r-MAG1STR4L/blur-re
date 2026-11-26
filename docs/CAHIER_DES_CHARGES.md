@@ -385,6 +385,53 @@ moins de dégâts sur la 3e voiture traversée ; les IA ne gardent jamais de Rai
 **Suite possible** : visuel propre (SpecialFX du niveau Normal) ; Railgun rare (une partie des Bolts seulement :
 crochet sur l'attribution du bonus) ; jamais en ligne (gameplay différent entre joueurs).
 
+## Projet N : playlists de la communauté (LAN puis en ligne) — plan (2026-11-26)
+
+**Objectif (utilisateur)** : toutes nos maps jouables par la commu, en LAN et depuis le menu du mode en ligne, dans
+des tuiles à elles : « Reversed Maps » (« Votre GPS fonctionne bien pourtant… »), « Blur 2 » (« À vos risques et
+périls » / « Vous devez faire le jeu ! »), puis les nouveaux power-ups (courses et arènes).
+
+**Base technique (Fort, `multiplayer.bin`)** : une tuile du menu multi = un `MultiplayerEvent` (nom et description
+`.loc`, `icon_name`, `image_name` `PL_…`, liste de `MultiplayerRace` : route, tours, classes, power-ups, IA…). Les
+tuiles affichées = `MultiplayerConfig.online_playlists` (en ligne), `system_link_playlists` (LAN),
+`splitscreen_playlists`. `MultiplayerFeature` (`IsPlaylist`) donne les catégories (community_events, hardcore…).
+
+### Distribution : un seul zip, le pack LAN étendu
+- On garde `lan_pack/` (installateur / désinstallateur réversibles déjà testés) et on en fait le « pack commu » :
+  un zip, `Installer.bat`, `Desinstaller.bat`, `LISEZMOI.txt`, sauvegarde de chaque fichier remplacé.
+- Le pack se construit depuis un build validé (`make_pack.sh`), jamais depuis `Blur_test` (qui contient des essais
+  et peut être écrasé, voir les grilles du 2026-11-24).
+- **Numéro de version du pack** affiché dans la description des tuiles (« Reversed Maps v1 ») et écrit dans un
+  fichier du pack : tous les joueurs d'une partie doivent avoir la même version (sinon routes ou listes absentes →
+  plantage probable).
+- Modules installables séparément plus tard (reverse, Blur 2, power-ups) si le zip devient trop gros.
+
+### Étapes
+1. **Valider le build en cours** (grilles réparées, murs/rampe en bloc `Route` dédié) : l'utilisateur l'essaie.
+   Rien d'autre ne part dans le pack avant.
+2. **Tuile « Reversed Maps » en LAN** : nouvel événement (clone d'un `MultiplayerEvent` de course), 25 courses
+   (une par reverse, réglages de Powered-Up Racing), textes FR/EN/autres langues, image `PL_…` réutilisée d'abord
+   puis image propre (`ui_frontend.bpr`). Ajouté à `system_link_playlists`. Construit par `make_reverse` (pas à la
+   main dans `Blur_test`). Test : partie LAN seul (plugin `solo`), puis à deux PC.
+3. **Pack commu v1** = étape 2 dans le zip ; essai d'installation / désinstallation sur une copie propre du jeu.
+4. **Power-ups** : tuiles « Nouveaux power-ups : courses » et « … : arènes » (pas dans Community Events, probablement
+   piloté par le serveur). Les power-ups passent par la DLL (`natif/`) : elle doit les activer **seulement** dans ces
+   tuiles (lire l'événement en cours), pas partout. LAN uniquement (rappel Projet M : jamais en ligne tant que tous
+   les joueurs n'ont pas la même DLL). Une même course peut être dans plusieurs tuiles si besoin.
+5. **Blur 2** : préalable = un emplacement de niveau par map de Dubaï (aujourd'hui les 4 routes passent par
+   `flat_earth` une à la fois, `b2install N`). Ensuite tuile « Blur 2 » comme l'étape 2.
+6. **En ligne (AMAX)** — à étudier avant tout essai :
+   - le serveur envoie-t-il `BlurTU1_bin.ts` (`TitleManagedStorageSettings`) qui remplacerait notre `multiplayer.bin`
+     en ligne ? (capturer ce que reçoit le client, lecture seule) ;
+   - comment le serveur regroupe les joueurs : par identifiant de playlist (`CommunityGroupId` dans les journaux),
+     par `pack_version` / `matching_version` ? Il faut qu'un joueur sans le pack ne tombe jamais sur une reverse ;
+   - **accord de l'équipe AMAX** avant de proposer une tuile moddée en ligne (leur serveur, compte de
+     l'utilisateur). Aucun essai en ligne depuis le jeu principal ; jamais de lecture mémoire en ligne.
+   Puis : ajout à `online_playlists`, essai à deux joueurs équipés du pack.
+
+**Risques** : nouvelle entrée dans les listes de playlists = format peut-être limité (taille du menu, images) ;
+`amax.bin` / `multiplayer.bin` réécrits par d'autres outils (Map Builder) → `maplock`-like contrôle avant de packer.
+
 ## Journal
 
 | Date | Avancée |
@@ -660,3 +707,5 @@ crochet sur l'attribution du bonus) ; jamais en ligne (gameplay différent entre
 - 2026-11-26 : 1000tipla avec cadres sous la limite de points : 1000tipla_cadres_15386.glb (15 386 tri., ~14 475 points Map Builder), à essayer dans Map Builder
 - 2026-11-26 : murs et rampe des reverse dans un bloc `Route` de collision dédié (`addramp.add_route`, RouteNumber 4 pour Route 66 R et East River Run) : plus sur les circuits normaux ; installé dans Blur_test, à essayer en jeu
 - 2026-11-26 : grilles reverse cassées = `amax.bin` réécrit par Map Builder le 24/11 (listes d'origine) ; 94 références remises, Promenade Loop remise d'origine (`.aid` lap2aid retiré) ; à essayer en jeu
+
+- 2026-11-26 : plan du Projet N (playlists commu : Reversed Maps en LAN d'abord, pack zip versionné, power-ups en tuiles LAN à part, Blur 2 après un emplacement par map, en ligne après étude AMAX et accord)
