@@ -1943,6 +1943,23 @@ Outil : `nfs_diag/pc_diag.py STM WORLD SPOTS LEVELPHYSICS_ORIGINAL` (lecture seu
     valeur lue d'abord comme « parent » est le numéro de la cellule). Pistes : décoder la fiche entière (champs
     avant le numéro), le reste de `levelrender` (`LNScene`), ou le code de `Blur.exe` qui lit `RouteNumber` au
     chargement (`EnableLevelRouteMessage`).
+- **Décor et collision par route : le code (2026-11-26, Confirmé par le code source fuité BlurRebuilt)** :
+  - `AmaxWorldLayer.cpp` : `new GameResource::C_LevelInstance(..., 1 << routeNumber, filter)` : au départ, le masque
+    des routes = le seul bit de `LevelState.mRouteNumber` ;
+  - `LevelSceneManager.cpp` (`C_LevelInstance`) : deux masques, `m_RenderRoutes` et `m_CollisionRoutes`.
+    `EnableRoute(n)` / `DisableRoute(n)` allument / éteignent le bit n **des deux** (plusieurs routes possibles à la
+    fois). Collision : `Main` toujours + chaque bloc `Route` dont le bit est allumé (`CreatePhysicsRoutes`, refait
+    dès que le masque change). Debug `Gamesys.Level.RouteOverride` (hors version GOLD seulement) ;
+  - rendu (`world_render/Scene.cpp`, `scenegraph/StaticScene.cpp`, `renderingdata/streamdata.cpp`) : le masque
+    devient le `groupMask` ; un morceau de `levelstream` est chargé si son vecteur de bits `m_groups` croise le
+    masque (vecteur vide = toujours : le décor commun) ; un `CullNode` est affiché si son `GroupIndex` vaut -1 ou si
+    son bit est allumé. D'où le décor manquant avec `RouteNumber` 4 ;
+  - message `EnableLevelRouteMessage` / `DisableLevelRouteMessage` (champ `RouteNumber`, type XT déclaré dans
+    `DynamicObjectMessages.cpp`), traité par `MessageSenderActor` et `CutSceneProxyActor` →
+    `levelinstance->EnableRoute(n)`. Les scripts de cinématique d'Amboy en envoient déjà (`{"RouteNumber": 1}`).
+  - **Conséquence (plan)** : la reverse garde `RouteNumber` 1 (décor complet) ; un bloc `Route` n° 4 ne contient
+    que nos murs ; un acteur placé dans les **seules** listes de la reverse envoie `EnableLevelRouteMessage(4)` au
+    départ → murs seulement sur la reverse, route d'origine intacte. À construire (déclencheur ou script cloné).
 - **Piste (idée de l'utilisateur)** : trouver quel décor appartient à quelle route ; on pourrait retirer un obstacle
   (tremplin) au lieu d'ajouter murs et plateformes, et créer de nouveaux circuits sur les maps.
 
