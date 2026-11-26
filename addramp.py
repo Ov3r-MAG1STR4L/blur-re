@@ -166,9 +166,23 @@ def route_blocks(d):
     return body - 16, blocks
 
 
+def insert_in_route(d, n, obj):
+    """`obj` (mesh objects) inserted first in the stream of Route block `n` (= RouteNumber n): only the routes using
+    that RouteNumber collide with them, not the other routes of the level (works in game: Dumbo 3, 2026-11-26)"""
+    rh, blocks = route_blocks(d)
+    q = blocks[n]
+    assert d[q + 16:q + 20] == b"Head"
+    new = bytearray(d[:q + 24]) + obj + d[q + 24:]
+    for at in (q + 8, rh + 8, 0x0C):                       # Route n size, Routes size, file size field
+        struct.pack_into("<I", new, at, struct.unpack_from("<I", d, at)[0] + len(obj))
+    return bytes(new)
+
+
 def add_route(d, copy, obj):
     """a new Route block appended to "Routes": a copy of block `copy` with `obj` (mesh objects) first in its
-    stream, so only a route given the new RouteNumber collides with them. Returns (bytes, new RouteNumber)."""
+    stream, so only a route given the new RouteNumber collides with them. Returns (bytes, new RouteNumber).
+    NOT USED (2026-11-26, in game): a new RouteNumber also drops the route's own scenery (decor picked by
+    RouteNumber), and Route 66 R fell through the road with block 1 + 3 walls (~1.25 MB block: size limit?)."""
     rh, blocks = route_blocks(d)
     src = blocks[copy]
     blk = bytearray(d[src:src + struct.unpack_from("<I", d, src + 8)[0]])

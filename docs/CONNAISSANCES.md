@@ -1900,6 +1900,20 @@ Outil : `nfs_diag/pc_diag.py STM WORLD SPOTS LEVELPHYSICS_ORIGINAL` (lecture seu
 - À vérifier en jeu : murs / rampe présents sur la reverse, absents des routes d'origine, route roulable (le bloc
   copié porte aussi les barrières de la route d'origine).
 
+- **Résultat en jeu (2026-11-26, Confirmé)** :
+  - bloc 4 + 3 murs (Route 66 R) : chute à travers la route, écran noir ;
+  - bloc 4 = copie **exacte** du bloc 1 : la route porte la voiture (le jeu lit bien un 5e bloc), **mais le décor
+    propre à la route disparaît** (le tremplin qui bloquait Route 66 R n'est plus là) ; East River Run en bloc 4 :
+    décor de Brooklyn absent aussi. **`RouteNumber` choisit aussi le décor de la route** (où : inconnu ; ni
+    `levelrender` ni `levelstream` n'ont de bloc nommé `Route`) ;
+  - rampe insérée dans le bloc 3 existant (East River Run, `RouteNumber` 3) : route et décor OK.
+  - Retenu : `addramp.insert_in_route` (bloc de la route d'origine, numéro inchangé). Les objets touchent aussi la
+    route normale correspondante, plus les autres routes de la ville. `add_route` gardé mais pas utilisé.
+  - Hypothèse à vérifier : limite de taille d'un bloc `Route` (~1 Mo ?) ; Route 66 R + 3 murs = 1,23 Mo, installé
+    pour le savoir. Si ça tombe : alléger les murs (gabarit à petite table de surfaces).
+- **Piste (idée de l'utilisateur)** : trouver quel décor appartient à quelle route ; on pourrait retirer un obstacle
+  (tremplin) au lieu d'ajouter murs et plateformes, et créer de nouveaux circuits sur les maps.
+
 ## Grilles reverse cassées par Map Builder (2026-11-26, Fort)
 
 - Symptôme : sur les reverse, voitures hors route, empilées, chute au départ.

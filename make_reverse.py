@@ -95,7 +95,7 @@ def loc_hash(key, file="cityandroutenames.loc"):
 
 
 # new: Route name (the .aid is found by name); RouteNumber is kept (it picks the levelphysics road collision),
-# except for a route with RAMPS / WALLS: it gets a new Route block of its own (step 2b).
+# A route with RAMPS / WALLS gets them in that Route block (step 2b).
 # hashes: above every existing hash (max 0xFFFE3216); Haruna keeps the ones it was tested with.
 ROUTES = [
     dict(orig="JPN_MHaruna_1", new="JPN_MHaruna_7", index=3, hash=0xFFFF0001,
@@ -452,10 +452,11 @@ def main(out, routes_only=False):
         blurloc.add_text(loc_file, "CRN_REVERSE_" + r["orig"].upper(), r["loc"], texts)
     os.makedirs(os.path.join(out, "gamedata", "xt", "loc"), exist_ok=True)
     open(os.path.join(out, "gamedata", "xt", "loc", "cityandroutenames.loc"), "wb").write(blurloc.build(loc_file))
-    # 2b. invisible ramps / walls (addramp.py) of a reversed route: in a Route collision block of its own (a copy of
-    # the original route's block + our objects, RouteNumber = the new block), so the original routes of the city do
-    # not collide with them (2026-11-26; before, they went in the level-wide Main stream)
-    route_number, phys = {}, {}
+    # 2b. invisible ramps / walls (addramp.py) of a reversed route: in the Route collision block of its original route
+    # (RouteNumber kept), so the other routes of the city do not collide with them; the original route itself does.
+    # 2026-11-26 in game: a new RouteNumber (block of its own) also drops the route's own scenery; before, they went
+    # in the level-wide Main stream (every route of the city)
+    phys = {}
     for r in ROUTES:
         objs = [addramp.ramp_object(bottom, top, width, kicker=bool(kick and kick[0]))
                 for bottom, top, width, *kick in RAMPS.get(r["new"], [])]
@@ -464,9 +465,8 @@ def main(out, routes_only=False):
             continue
         if r["city"] not in phys:
             phys[r["city"]] = open(os.path.join(GAME, "levels", r["city"], "Level.levelphysics"), "rb").read()   # read only
-        phys[r["city"]], route_number[r["new"]] = addramp.add_route(phys[r["city"]], r["src"]["RouteNumber"],
-                                                                    b"".join(objs))
-        print(f"{r['new']}: {len(objs)} objet(s) invisible(s), bloc de collision Route {route_number[r['new']]}")
+        phys[r["city"]] = addramp.insert_in_route(phys[r["city"]], r["src"]["RouteNumber"], b"".join(objs))
+        print(f"{r['new']}: {len(objs)} objet(s) invisible(s), bloc de collision Route {r['src']['RouteNumber']}")
     for city, data in phys.items():
         dst = os.path.join(out, "levels", city, "Level.levelphysics")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -474,8 +474,7 @@ def main(out, routes_only=False):
     for r in ROUTES:
         loc = r["loc"] if isinstance(r["loc"], int) else loc_hash(r["loc"])
         index = r["resolved_index"]
-        rn = route_number.get(r["new"], r["src"]["RouteNumber"])
-        for field, v in (("RouteNumber", rn), ("Index", index), ("LocString", loc)):
+        for field, v in (("RouteNumber", r["src"]["RouteNumber"]), ("Index", index), ("LocString", loc)):
             b = XT(p).patched(r["new"], field, v)     # read before opening for writing
             open(p, "wb").write(b)
 
