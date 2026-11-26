@@ -1918,6 +1918,16 @@ Outil : `nfs_diag/pc_diag.py STM WORLD SPOTS LEVELPHYSICS_ORIGINAL` (lecture seu
   `global`). **Hypothèse** : un masque « routes » sur les éléments du rendu (`levelrender`, `RenderingData::CullNode`)
   et de la collision commune (`Main`). Si c'est ça : cocher la reverse (n° neuf) sur tout le décor de sa route
   d'origine, décocher un obstacle (tremplin) au lieu d'ajouter un mur, réutiliser le décor pour de nouveaux circuits.
+- **`levelstream` par route (2026-11-26, Fort)** : Amboy contient `lightmap_route01_000..007` et
+  `lightmap_route03_000..006` (éclairages précalculés **par route**, numéros = les blocs `Route` pleins d'Amboy).
+  Le décor propre à une route serait donc rangé par route dans `levelstream` : avec `RouteNumber` 4, aucun
+  ensemble « route 04 » → décor absent. `levelrender` n'a aucun nom de route. `Blur.exe` contient
+  `EnableLevelRouteMessage` / `DisableLevelRouteMessage`, `ROUTE_` / `_ROUTE`, `PvsBits` (non étudiés).
+- **Textures de `levelstream`** (lues à la main) : nom (u32 longueur + texte), `RA `, …, u32 0x1C, u32 hauteur,
+  u32 largeur, u32 1, u32 mips, `DXT1`/`DXT5`, `ff ff ff ff`, u32 3, `RA  `, u32 taille des données, u32 0x10,
+  8 zéros, données (`blurmodel.scan_textures` ne les trouve pas). **La barrière à damier noir et blanc** =
+  `wackymagicarmco_diff` (DXT1 128 × 16, répétée ; variante `wackymagicarmcosortingfix_diff` DXT5). Les
+  `barrierwhite/grey/broken_diff` de `levelrender` sont des murets en béton.
 - **Piste (idée de l'utilisateur)** : trouver quel décor appartient à quelle route ; on pourrait retirer un obstacle
   (tremplin) au lieu d'ajouter murs et plateformes, et créer de nouveaux circuits sur les maps.
 
