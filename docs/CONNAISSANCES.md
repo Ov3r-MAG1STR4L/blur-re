@@ -1879,6 +1879,34 @@ Outil : `nfs_diag/pc_diag.py STM WORLD SPOTS LEVELPHYSICS_ORIGINAL` (lecture seu
   - La carte se charge et les 53 autres listes restent identiques.
 - **Piège** : `open(f, "wb").write(lire(f))` vide le fichier avant de le lire (vu deux fois).
 
+## Collision propre à une route reverse : bloc `Route` dédié (2026-11-26, construit, à tester en jeu)
+
+- Problème : murs et rampes insérés dans `Main` (collision commune à la ville) apparaissaient aussi sur les circuits
+  normaux d'Amboy et de Dumbo.
+- `Level.levelphysics` : `Routes` = conteneur (compteur d'enfants = u16 à +12 de son en-tête) de blocs `Route`, un
+  par `RouteNumber`, **par position**. Chaque bloc a le format de `Main` (« Head », version 10, objets jusqu'à
+  0x0FFFFFFF). Amboy : blocs 0 et 2 vides (32 o), 1 et 3 pleins ; Dumbo : 0 et 1 vides, 2 et 3 pleins. Les routes
+  de test `*_OBJTest` ont `RouteNumber` 5 (bloc absent) : le jeu tolère un numéro hors liste. **Fort.**
+- `addramp.add_route(d, copy, obj)` : ajoute en fin de `Routes` une copie du bloc `copy` avec nos objets en tête,
+  met à jour les tailles et le compteur, renvoie le nouveau numéro. `make_reverse` (étape 2b) : `WALLS` / `RAMPS`
+  sont rangés par route reverse ; une route qui en a reçoit son bloc (n° 4 pour `USA_Amboy_1R` et
+  `USA_NY_Dumbo_3R`) et ce `RouteNumber`. `Main` et les blocs 0 à 3 restent identiques à l'octet.
+- À vérifier en jeu : murs / rampe présents sur la reverse, absents des routes d'origine, route roulable (le bloc
+  copié porte aussi les barrières de la route d'origine).
+
+## Grilles reverse cassées par Map Builder (2026-11-26, Fort)
+
+- Symptôme : sur les reverse, voitures hors route, empilées, chute au départ.
+- Cause : `Blur_test\gamedata\xt\amax.bin` (et `multiplayer.bin`, `cityandroutenames.loc`) réécrits le
+  2026-11-24 19:50, en même temps que `levels\flat_earth` (installation Map Builder), depuis une ancienne copie à
+  30 reverse : les 25 routes pointaient vers les listes d'**origine** (grilles dans l'ancien sens) au lieu des
+  clones `@ffff…` des actorpacks installés (studio12).
+- Correction : 94 références d'`ActorLists` / `MultiplayerActorLists` remises comme dans `reverse_studio12`
+  (`kslfwrite.set_array_ref`), 25 fiches changées, les ~400 fiches de Map Builder gardées. Sauvegardes
+  `*.avant_20261126`. Noms et `Index` laissés (cohérents avec le `.loc` installé). `multiplayer.bin` non vérifié.
+- **Leçon** : après une installation Map Builder dans `Blur_test`, vérifier les fiches reverse d'`amax.bin`.
+- Promenade Loop : `uk_brighton_1.aid` d'origine remis (le `.aid` de `lap2aid` gardé en `.aid.lap2aid`).
+
 ## Pack LAN pour les autres joueurs (2026-11-05)
 - `lan_pack/` : `make_pack.sh <build>` copie un build Reverse Studio dans `lan_pack/files` sans les parties propres à
   l'utilisateur (`plugins.lua`, plugin `musicctl`, `audio/`). `Installer.bat` / `Desinstaller.bat` (relance en

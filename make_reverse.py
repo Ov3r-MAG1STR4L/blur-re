@@ -40,7 +40,7 @@ AI_STEERING = {"SteeringParams.PID.D": 7.0, "SteeringParams.ForwardsDist": 20.0}
 # Career AI grip test (2026-10-20): AmaxEvent OverrideAISurface on every career event; the value scales the AI target
 # speed (clamped 0.8..1.5 by the game, AI only). None = original. Custom races have no such field.
 CAREER_AI_SURFACE = None   # 1.5 tested 2026-10-20: applied, post-nitro braking unchanged
-# Invisible ramps (collision only) {level: [(bottom centre, top centre, width)]}, game coordinates (trackrec.py).
+# Invisible ramps (collision only) {reversed route: [(bottom centre, top centre, width)]}, game coordinates (trackrec.py).
 # New York Dumbo 3 reversed (East River Run): the dock platform, a ~3 m step down in the original direction (player
 # stuck at (1006, 3.8, 43), back on the platform at (1012, 5.8..6.6, 35)); 25 m long, 3 m rise, 16 m wide.
 # 2026-10-22 second version: the whole step, measured by driving along it: left end (1010, 46), right end (986, 30)
@@ -49,15 +49,15 @@ CAREER_AI_SURFACE = None   # 1.5 tested 2026-10-20: applied, post-nitro braking 
 # platform), smoothstep profile in 12 bands (flat at both ends), ends at 6.0 = the platform top.
 # 4th (2026-10-23, player: small step between the road and the ramp start): starts 40 m before the step, sunk to
 # y 3.2 under the road (the recorded y 3.8 is the car, not the ground): it comes out of the ground with no edge.
-# invisible walls (addramp.wall_object): level -> walls, each [(x, bottom y, top y, z)] in game coordinates
+# invisible walls (addramp.wall_object): reversed route -> walls (in its own Route collision block, step 2b), each [(x, bottom y, top y, z)] in game coordinates
 # Route 66 reverse (Amboy 1R, MainLoop nodes 759-768): road edge on the left, from 2 positions read live 2026-11-05,
 # top at guardrail height (a jump follows: no higher)
-WALLS = {"usa_amboy": [[(186.4, -0.4, 3.8, 846.6), (166.5, 0.2, 3.9, 846.0), (150.4, 0.7, 4.1, 845.4),
+WALLS = {"USA_Amboy_1R": [[(186.4, -0.4, 3.8, 846.6), (166.5, 0.2, 3.9, 846.0), (150.4, 0.7, 4.1, 845.4),
                         (146.4, 0.8, 4.2, 845.3)]]}   # 2026-11-05: 3 m above the road (decorated neon wall, user's design)
 # 2026-11-05: path closed by a wall along the player's recorded path (edits/route66r_path1.json, car y - 1.5 .. + 2.5 = road + 3 m)
 # 2026-11-07: wall continuing the game's wall on the player's right (edits/route66r_wall2.json = recorded path
 # route66r_wall2_path_raw.json moved 1.5 m to the right, 4 m longer at both ends: no gap with the game walls)
-WALL_PATHS = {"usa_amboy": ["edits/route66r_path1.json", "edits/route66r_wall2.json"]}
+WALL_PATHS = {"USA_Amboy_1R": ["edits/route66r_path1.json", "edits/route66r_wall2.json"]}
 WALL_HEIGHT = {"edits/route66r_wall2.json": 6.0,      # m above the road (car y - 0.5); 2026-11-07 user: 6 m, big animations
                "edits/route66r_path1.json": 7.5}      # 2026-11-07 user: 7.5 m
 for _lv, _files in WALL_PATHS.items():
@@ -75,7 +75,7 @@ for _lv, _files in WALL_PATHS.items():
             WALLS.setdefault(_lv, []).append([(x, y - 1.5, y - 0.5 + WALL_HEIGHT.get(_f, 3.0), z)
                                               for x, y, z in _p[_i:_i + 31]])
    # 2026-11-05: 1 m high was jumped over, now ~2.5 m (just under the ramp end)
-RAMPS = {"usa_ny_dumbo": [((975.8, 3.2, 71.3), (1000.8, 6.0, 33.8), 45.0)]}   # Route 66 reverse ramp removed 2026-11-05 (user: path closed by a wall instead)
+RAMPS = {"USA_NY_Dumbo_3R": [((975.8, 3.2, 71.3), (1000.8, 6.0, 33.8), 45.0)]}   # Route 66 reverse ramp removed 2026-11-05 (user: path closed by a wall instead)
 EVIL_SHANNON = True            # custom races: Shannon with the evil avatar + ultimate profile (see step 9)
 GAME = r"C:\Program Files (x86)\Activision\Blur(TM)"   # read only (installed plugins.lua)
 E = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "blur_extracted")
@@ -93,7 +93,8 @@ def loc_hash(key, file="cityandroutenames.loc"):
     raise KeyError(key)
 
 
-# new: Route name (the .aid is found by name); RouteNumber is kept (it picks the levelphysics road collision).
+# new: Route name (the .aid is found by name); RouteNumber is kept (it picks the levelphysics road collision),
+# except for a route with RAMPS / WALLS: it gets a new Route block of its own (step 2b).
 # hashes: above every existing hash (max 0xFFFE3216); Haruna keeps the ones it was tested with.
 ROUTES = [
     dict(orig="JPN_MHaruna_1", new="JPN_MHaruna_7", index=3, hash=0xFFFF0001,
@@ -450,10 +451,30 @@ def main(out, routes_only=False):
         blurloc.add_text(loc_file, "CRN_REVERSE_" + r["orig"].upper(), r["loc"], texts)
     os.makedirs(os.path.join(out, "gamedata", "xt", "loc"), exist_ok=True)
     open(os.path.join(out, "gamedata", "xt", "loc", "cityandroutenames.loc"), "wb").write(blurloc.build(loc_file))
+    # 2b. invisible ramps / walls (addramp.py) of a reversed route: in a Route collision block of its own (a copy of
+    # the original route's block + our objects, RouteNumber = the new block), so the original routes of the city do
+    # not collide with them (2026-11-26; before, they went in the level-wide Main stream)
+    route_number, phys = {}, {}
+    for r in ROUTES:
+        objs = [addramp.ramp_object(bottom, top, width, kicker=bool(kick and kick[0]))
+                for bottom, top, width, *kick in RAMPS.get(r["new"], [])]
+        objs += [addramp.wall_object(w, thick=1.0) for w in WALLS.get(r["new"], [])]
+        if not objs:
+            continue
+        if r["city"] not in phys:
+            phys[r["city"]] = open(os.path.join(GAME, "levels", r["city"], "Level.levelphysics"), "rb").read()   # read only
+        phys[r["city"]], route_number[r["new"]] = addramp.add_route(phys[r["city"]], r["src"]["RouteNumber"],
+                                                                    b"".join(objs))
+        print(f"{r['new']}: {len(objs)} objet(s) invisible(s), bloc de collision Route {route_number[r['new']]}")
+    for city, data in phys.items():
+        dst = os.path.join(out, "levels", city, "Level.levelphysics")
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        open(dst, "wb").write(data)
     for r in ROUTES:
         loc = r["loc"] if isinstance(r["loc"], int) else loc_hash(r["loc"])
         index = r["resolved_index"]
-        for field, v in (("RouteNumber", r["src"]["RouteNumber"]), ("Index", index), ("LocString", loc)):
+        rn = route_number.get(r["new"], r["src"]["RouteNumber"])
+        for field, v in (("RouteNumber", rn), ("Index", index), ("LocString", loc)):
             b = XT(p).patched(r["new"], field, v)     # read before opening for writing
             open(p, "wb").write(b)
 
@@ -604,19 +625,6 @@ def main(out, routes_only=False):
         open(p_sp, "wb").write(x.b)
         print("career AI surface", CAREER_AI_SURFACE, "on", len(events), "events")
 
-    # 9b. invisible ramps added to a level's collision (addramp.py): steps a reversed route can only go down
-    for level, ramps in {**{k: [] for k in WALLS}, **RAMPS}.items():
-        src = os.path.join(GAME, "levels", level, "Level.levelphysics")     # read only
-        data = open(src, "rb").read()
-        tmp = os.path.join(out, "levels", level, "Level.levelphysics")
-        os.makedirs(os.path.dirname(tmp), exist_ok=True)
-        for bottom, top, width, *kick in ramps:
-            open(tmp, "wb").write(data)
-            data = addramp.add_ramp(tmp, bottom, top, width, *kick)
-        for wall in WALLS.get(level, []):
-            data = addramp.insert_objects(data, addramp.wall_object(wall, thick=1.0))
-        open(tmp, "wb").write(data)
-        print(f"{level}: {len(ramps)} rampe(s), {len(WALLS.get(level, []))} mur(s) invisible(s) dans la collision")
 
     # 10. AMAX Lua plugins shipped with the mod (test copy only): mod_static/amax/plugins/<name>/<name>.lua, plus
     # the copy's plugins.lua = the installed one (read only) + a require line per plugin

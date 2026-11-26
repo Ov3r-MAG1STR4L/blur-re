@@ -197,7 +197,7 @@ def add_actors(ap, lists, items, template_list=TEMPLATE_LIST, defs=None, prefix=
 
 def main(build):
     import make_reverse as mr
-    items = layout(mr.WALLS[LEVEL])
+    items = layout(mr.WALLS["USA_Amboy_1R"])
     sizes = set()
     for salt, (key, (gm, du, fname, size, kind, glow)) in enumerate(MODELS.items()):
         mp = os.path.join(build, fname.replace("\\", os.sep))

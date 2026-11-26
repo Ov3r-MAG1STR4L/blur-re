@@ -658,3 +658,5 @@ crochet sur l'attribution du bonus) ; jamais en ligne (gameplay différent entre
 - 2026-11-26 : V16000 + encadrements de fenêtres (D2_fenetres_16k) : 15 644 triangles, intègre, 1 753 ajoutés / 1 854 redistribués, fenêtres 97 % retrouvées ; non validée, rien importé
 - 2026-11-26 : limite de Map Builder = points soudés (≤ ~14 660), pas 16 000 triangles ; 1000tipla avec cadres refusée de 37 points (14 698) ; glb_check.py compte les points
 - 2026-11-26 : 1000tipla avec cadres sous la limite de points : 1000tipla_cadres_15386.glb (15 386 tri., ~14 475 points Map Builder), à essayer dans Map Builder
+- 2026-11-26 : murs et rampe des reverse dans un bloc `Route` de collision dédié (`addramp.add_route`, RouteNumber 4 pour Route 66 R et East River Run) : plus sur les circuits normaux ; installé dans Blur_test, à essayer en jeu
+- 2026-11-26 : grilles reverse cassées = `amax.bin` réécrit par Map Builder le 24/11 (listes d'origine) ; 94 références remises, Promenade Loop remise d'origine (`.aid` lap2aid retiré) ; à essayer en jeu

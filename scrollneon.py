@@ -264,7 +264,7 @@ def layout(walls, span):
 def main(build, models_only=False):
     import make_reverse as mr
     theme = load_theme()
-    walls = merged(mr.WALLS[neon.LEVEL])
+    walls = merged(mr.WALLS["USA_Amboy_1R"])
     if theme["wall"]["span"] == "auto":
         theme["wall"]["span"] = wall_span(walls)
     items = layout(walls, theme["wall"]["span"])

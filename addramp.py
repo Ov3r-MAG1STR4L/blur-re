@@ -156,6 +156,33 @@ def insert_objects(d, obj):
     return bytes(new)
 
 
+def route_blocks(d):
+    """(position of the "Routes" chunk header, [position of each "Route" chunk header]); block i = RouteNumber i"""
+    body, size = lp.find_chunk(d, "Routes")
+    blocks, q = [], body
+    while q < body + size:
+        blocks.append(q)
+        q += struct.unpack_from("<I", d, q + 8)[0]
+    return body - 16, blocks
+
+
+def add_route(d, copy, obj):
+    """a new Route block appended to "Routes": a copy of block `copy` with `obj` (mesh objects) first in its
+    stream, so only a route given the new RouteNumber collides with them. Returns (bytes, new RouteNumber)."""
+    rh, blocks = route_blocks(d)
+    src = blocks[copy]
+    blk = bytearray(d[src:src + struct.unpack_from("<I", d, src + 8)[0]])
+    assert blk[16:20] == b"Head"
+    blk[24:24] = obj                                       # after the 16-byte header + "Head" + version
+    struct.pack_into("<I", blk, 8, len(blk))
+    end = rh + struct.unpack_from("<I", d, rh + 8)[0]
+    new = bytearray(d[:end]) + blk + d[end:]
+    struct.pack_into("<I", new, rh + 8, struct.unpack_from("<I", d, rh + 8)[0] + len(blk))
+    struct.pack_into("<H", new, rh + 12, len(blocks) + 1)  # child count
+    struct.pack_into("<I", new, 0x0C, struct.unpack_from("<I", d, 0x0C)[0] + len(blk))
+    return bytes(new), len(blocks)
+
+
 if __name__ == "__main__":
     a = sys.argv
     out = add_ramp(a[1], [float(v) for v in a[3:6]], [float(v) for v in a[6:9]], float(a[9]))
