@@ -1911,6 +1911,13 @@ Outil : `nfs_diag/pc_diag.py STM WORLD SPOTS LEVELPHYSICS_ORIGINAL` (lecture seu
     route normale correspondante, plus les autres routes de la ville. `add_route` gardé mais pas utilisé.
   - Hypothèse à vérifier : limite de taille d'un bloc `Route` (~1 Mo ?) ; Route 66 R + 3 murs = 1,23 Mo, installé
     pour le savoir. Si ça tombe : alléger les murs (gabarit à petite table de surfaces).
+- **Décor propre à une route (2026-11-26, constaté par l'utilisateur)** : avec `RouteNumber` 4 (bloc `Route` copie
+  exacte du 1), la barrière basse à damier noir et blanc d'Amboy et le tremplin disparaissent, **à l'image et à la
+  collision** (on passe là où le tremplin bloquait). Ce décor n'est ni dans les objets (`actorpack`, aucun modèle
+  de ce type dans `models/objects`), ni dans le bloc `Route`, ni dans la fiche `City` (une seule liste,
+  `global`). **Hypothèse** : un masque « routes » sur les éléments du rendu (`levelrender`, `RenderingData::CullNode`)
+  et de la collision commune (`Main`). Si c'est ça : cocher la reverse (n° neuf) sur tout le décor de sa route
+  d'origine, décocher un obstacle (tremplin) au lieu d'ajouter un mur, réutiliser le décor pour de nouveaux circuits.
 - **Piste (idée de l'utilisateur)** : trouver quel décor appartient à quelle route ; on pourrait retirer un obstacle
   (tremplin) au lieu d'ajouter murs et plateformes, et créer de nouveaux circuits sur les maps.
 
