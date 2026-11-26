@@ -1928,6 +1928,21 @@ Outil : `nfs_diag/pc_diag.py STM WORLD SPOTS LEVELPHYSICS_ORIGINAL` (lecture seu
   8 zéros, données (`blurmodel.scan_textures` ne les trouve pas). **La barrière à damier noir et blanc** =
   `wackymagicarmco_diff` (DXT1 128 × 16, répétée ; variante `wackymagicarmcosortingfix_diff` DXT5). Les
   `barrierwhite/grey/broken_diff` de `levelrender` sont des murets en béton.
+- **Structure de `levelstream` (2026-11-26, Fort sauf mention)** :
+  - suite de petites archives `ARCH` (u32 1, 0, `ARCH`, 0, u32 compte…) chargées à la demande : 423 sur Amboy
+    (début de chaque archive aligné sur 0x800), en sérialisation à marqueurs `RA` (classes en clair :
+    `RenderingData::CullNode`, `RenderingData::RenderListNode_Common`, seules vraies classes du fichier) ;
+  - décor **commun + par route**, visible aux noms d'éclairage : Amboy `lightmap_main` (81) + `route01` (8) +
+    `route03` (7) ; Dumbo `main` + `route02` + `route03` ; Haruna `main` seul. Les numéros = les blocs `Route`
+    pleins de `levelphysics`. Sur Amboy, 37 archives portent un nom d'éclairage : 25 main, 7 route01, 5 route03 ;
+  - **table des cellules dans `levelrender`** (Amboy : à partir de ~0x565000, fiches de ~220 o) : numéro de
+    cellule, 8 sous-références (u32 numéro, u32 0..9), puis `RA`, 0, `RA`, 0, **position** et **taille** de
+    l'archive dans `levelstream`, une 3e valeur, `RA `, boîte englobante (6 f32), `00 00 80 fe 00 00 80 7e`,
+    u32 compte (0x0a / 0x1e)… ;
+  - **non trouvé** : le champ qui rattache une cellule à une route (comparé sur 12 fiches : rien d'évident ; la
+    valeur lue d'abord comme « parent » est le numéro de la cellule). Pistes : décoder la fiche entière (champs
+    avant le numéro), le reste de `levelrender` (`LNScene`), ou le code de `Blur.exe` qui lit `RouteNumber` au
+    chargement (`EnableLevelRouteMessage`).
 - **Piste (idée de l'utilisateur)** : trouver quel décor appartient à quelle route ; on pourrait retirer un obstacle
   (tremplin) au lieu d'ajouter murs et plateformes, et créer de nouveaux circuits sur les maps.
 
