@@ -414,6 +414,10 @@ tuiles affichées = `MultiplayerConfig.online_playlists` (en ligne), `system_lin
    puis image propre (`ui_frontend.bpr`). Ajouté à `system_link_playlists`. Construit par `make_reverse` (pas à la
    main dans `Blur_test`). Test : partie LAN seul (plugin `solo`), puis à deux PC.
 3. **Pack commu v1** = étape 2 dans le zip ; essai d'installation / désinstallation sur une copie propre du jeu.
+   **Décision (2026-11-26)** : LAN d'abord (AMAX ensuite). La v1 garde ce que le pack LAN a déjà : 19 IA en course
+   perso (plugin `ai19`, `max_ai_per_console` 19) et la difficulté montée d'un cran (Normal / Difficile / Hardcore,
+   fichiers `multiplayer_*.csv` : courses perso LAN et multi seulement, pas la carrière). Exception à trancher :
+   `AI_STEERING` (`air.bin`, anti-zigzag) touche tous les profils, carrière comprise.
 4. **Power-ups** : tuiles « Nouveaux power-ups : courses » et « … : arènes » (pas dans Community Events, probablement
    piloté par le serveur). Les power-ups passent par la DLL (`natif/`) : elle doit les activer **seulement** dans ces
    tuiles (lire l'événement en cours), pas partout. LAN uniquement (rappel Projet M : jamais en ligne tant que tous
