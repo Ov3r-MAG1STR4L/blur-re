@@ -718,3 +718,4 @@ tuiles affichées = `MultiplayerConfig.online_playlists` (en ligne), `system_lin
 - 2026-11-26 : grilles reverse cassées = `amax.bin` réécrit par Map Builder le 24/11 (listes d'origine) ; 94 références remises, Promenade Loop remise d'origine (`.aid` lap2aid retiré) ; à essayer en jeu
 
 - 2026-11-26 : plan du Projet N (playlists commu : Reversed Maps en LAN d'abord, pack zip versionné, power-ups en tuiles LAN à part, Blur 2 après un emplacement par map, en ligne après étude AMAX et accord)
+- 2026-11-26 : Hardcore étendu à l'écran partagé (`splitscreen_*.csv`, même décalage que le LAN, carrière intacte) ; installé dans Blur_test, à essayer en jeu

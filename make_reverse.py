@@ -29,6 +29,7 @@ MAX_AI_PER_CONSOLE = 19        # multiplayer.bin MultiplayerConfig, original 4; 
 # "no handicap" Hard (2026-10-20): no speed cap + Shannon profile for all. Rival pack test (2026-10-20): every AI in the
 # rival group (row 4 = 1) with a target gap around the player (row 1, m, -18..+18), instead of 4 rivals + 15 fillers.
 AI_ROWS = {"multiplayer_hard.csv": {1: [2 * i - 18 for i in range(19)], 2: 2.0, 3: 1.0, 4: 1, 6: 900}}   # factor 2.0 = 1.2 (measured); row 3 (0.55, unknown) test
+AI_ROWS["splitscreen_hard.csv"] = AI_ROWS["multiplayer_hard.csv"]   # 2026-11-26 user: boosted AI in LAN and split screen, not career
 # DoubleTap experiment (2026-10-19): the combine-two-pickups trigger is orphaned code; instead every pickup with a
 # DoubleTap level (Nitro rift, Shield 12 s, Mine, Shunt, Shock) uses it as its Normal level. Test 1 (all five): the
 # AI use them fine, but the game crashes as soon as the PLAYER fires a pickup -> one pickup at a time.
@@ -563,7 +564,10 @@ def main(out, routes_only=False):
     if HARDCORE and not routes_only:
         ev = os.path.join(out, "gamedata", "events")
         os.makedirs(ev, exist_ok=True)
-        for dst, src in (("multiplayer_easy.csv", "multiplayer_medium.csv"), ("multiplayer_medium.csv", "multiplayer_hard.csv")):
+        # split screen (2026-11-26): its own files (splitscreen_easy / _medium / _hard.csv, named in Blur.exe, same
+        # format, other values), moved up the same way; Hard = AI_ROWS above
+        for dst, src in (("multiplayer_easy.csv", "multiplayer_medium.csv"), ("multiplayer_medium.csv", "multiplayer_hard.csv"),
+                         ("splitscreen_easy.csv", "splitscreen_medium.csv"), ("splitscreen_medium.csv", "splitscreen_hard.csv")):
             open(os.path.join(ev, dst), "wb").write(open(os.path.join(G, "events", src), "rb").read())
         for field, v in (("ai_average_mp_rank_easy", 24), ("ai_average_mp_rank_medium", 44), ("ai_average_mp_rank_hard", 50)):
             data = XT(mp).patched("#735", field, v)   # read before open("wb") truncates the file

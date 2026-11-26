@@ -1850,6 +1850,12 @@ Outil : `nfs_diag/pc_diag.py STM WORLD SPOTS LEVELPHYSICS_ORIGINAL` (lecture seu
   - Libellés `MP_CUSTOM_RACE_*` : FR « Normal / Difficile / Hardcore ».
 - Le menu affiche donc Sans IA | Normal | Difficile | Hardcore, et le vrai Facile disparaît.
 - Piège : `open(f, "wb").write(XT(f)...)` vide le fichier avant de le lire. Toujours lire d'abord.
+- **Écran partagé (2026-11-26, construit, à tester en jeu)** : il a ses propres fichiers, nommés dans `Blur.exe`
+  (`splitscreen_easy/_medium/_hard.csv`, plus `SplitScreen_Default.csv`), même format que `multiplayer_*.csv` mais
+  d'autres valeurs (59 lignes sur 93 diffèrent) : le Hardcore du LAN ne s'y appliquait pas. Même décalage ajouté
+  (Easy ← Medium, Medium ← Hard, Hard ← Hard + `AI_ROWS`). Pas de `ai_average_mp_rank` pour l'écran partagé ;
+  nombre d'IA = `number_of_ai_players` (19 / 8 / 5 / 4), non modifié. Choix de l'utilisateur : IA renforcée en LAN
+  et en écran partagé, pas en carrière. Reste commun à tous les modes : `AI_STEERING` (`air.bin`).
 
 ## Chemins secondaires et shunt (2026-11-05, constaté)
 
