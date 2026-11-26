@@ -428,6 +428,11 @@ tuiles affichées = `MultiplayerConfig.online_playlists` (en ligne), `system_lin
    - **accord de l'équipe AMAX** avant de proposer une tuile moddée en ligne (leur serveur, compte de
      l'utilisateur). Aucun essai en ligne depuis le jeu principal ; jamais de lecture mémoire en ligne.
    Puis : ajout à `online_playlists`, essai à deux joueurs équipés du pack.
+   **Indice (2026-11-26)** : le poisson d'avril d'AMAX (2025, réglages des mods changés « sur le serveur », sans
+   téléchargement) montre que le serveur peut envoyer des données de `multiplayer.bin`. La tuile en ligne peut donc
+   venir d'AMAX (et notre tuile locale être remplacée en ligne), mais les fichiers des maps (actorpack, `.aid`,
+   collision, routes d'`amax.bin`) et la DLL des power-ups restent chez le joueur : le zip reste nécessaire. Piste :
+   proposer nos maps au projet « Blur community patch » d'AMAX (voir `POWERUP_BEHAVIOUR_STUDY.md`, section 6).
 
 **Risques** : nouvelle entrée dans les listes de playlists = format peut-être limité (taille du menu, images) ;
 `amax.bin` / `multiplayer.bin` réécrits par d'autres outils (Map Builder) → `maplock`-like contrôle avant de packer.
