@@ -234,6 +234,11 @@ type 5 (3 valeurs) ou 9 (2 valeurs), ou aucune (drapeaux 0x40). LA River 3 : `Ju
 3. Régler les règles pour que les IA prennent le chemin le plus rapide (données du circuit seulement), un essai mesuré.
 4. Plus tard : inverser aussi les jonctions pour les routes à raccourcis (Russian Hill : parking retiré pour l'instant).
 
+**Retour en jeu (2026-11-26)** : sur les reverse, les IA suivent une seule trajectoire et ne prennent aucun autre
+chemin (seuls Tokyo 2 / 4 gardent leurs embranchements, `KEEP_BRANCHES`) : le Shunt, qui suit le réseau `.aid`, se
+perd dans les chemins secondaires. **Consigne de l'utilisateur** pour refaire les chemins IA : ne jamais ouvrir un
+endroit inaccessible dans le sens inverse (ex. le parking de Russian Hill) ; vérifier chaque branche en jeu.
+
 ## Projet H : corrections des routes inversées — avant les prochains circuits
 
 **Test en jeu du premier lot (2026-10-24)** : Bayshore Route, Urban Belt, Central Sprint et Highrise Ring ont été
@@ -720,3 +725,4 @@ tuiles affichées = `MultiplayerConfig.online_playlists` (en ligne), `system_lin
 - 2026-11-26 : plan du Projet N (playlists commu : Reversed Maps en LAN d'abord, pack zip versionné, power-ups en tuiles LAN à part, Blur 2 après un emplacement par map, en ligne après étude AMAX et accord)
 - 2026-11-26 : Hardcore étendu à l'écran partagé (`splitscreen_*.csv`, même décalage que le LAN, carrière intacte) ; installé dans Blur_test, à essayer en jeu
 - 2026-11-26 : plantage au lancement de Blur_test = index d'`amax.bin` non trié par la correction des grilles ; `kslfwrite.resort_index()`, correction réinstallée (index trié, fiches vérifiées) ; à relancer en jeu
+- 2026-11-26 : retour en jeu (sans redémarrer, donc `RouteNumber` 4 encore chargé) : plus de chute sur les autres reverse ; Brooklyn / East River Run sans décor = probablement `RouteNumber` 4 (le numéro choisirait aussi du décor propre à la route, comme le noir de Route 66 R) ; IA sur une seule trajectoire (Projet G). Diagnostic installé (Route 66 R : bloc 4 = copie exacte ; East River Run : rampe dans son bloc 3), à essayer après redémarrage
