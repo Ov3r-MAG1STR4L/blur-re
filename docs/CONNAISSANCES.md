@@ -316,6 +316,11 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     coupe le son même en LAN (la course, elle, continue). `photoss` v0.5 : drone ouvert par G → `UnPause` 3 images
     plus tard (si l'écran est toujours le mode photo). Pas testé : effets possibles d'UnPause dans le mode photo
     (commandes de la voiture, course solo qui reprend derrière le drone).
+  - **Sauts en boucle en suivi (2026-11-27)** : journal = drone noté à 720-795 km/h à hauteur fixe (135,2). Cause :
+    `TimeStep` ne déplace la caméra que si `GroundBelow` (0x410720) trouve un sol sous le nouveau point ; en
+    traversant le décor il n'en trouve pas, la caméra se fige puis saute. Correctif : en suivi sans collision la
+    DLL écrit elle-même la position (+0x2C) et donne une vitesse nulle au jeu. Visée lissée (prédite avec la
+    vitesse de la voiture, écarts amortis en 0,1 s). Pas testé en jeu.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**

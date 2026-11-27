@@ -282,6 +282,8 @@ static struct {
     int glued;            /* onboard: camera written on the car, no flight physics */
     int follow;           /* follow mode this step: spring motion, no bounce / crash */
     float kin_a[3], acc_f[3];   /* spring acceleration, its smoothed copy (the lean) */
+    float aim[3];         /* smoothed aim point (car positions may step), predicted with the car's speed */
+    int aim_ok;
     float glue_pos[3], car_r[3], car_u[3], car_f[3];
     float trans_left;     /* s left in a mode / car / manual change: camera, zoom and onboard spot glide */
     Quat cam_out;         /* camera written last step (body convention) */
@@ -526,6 +528,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
         D.last_mode = mode;
         D.last_target = target;
         D.acc_f[0] = D.acc_f[1] = D.acc_f[2] = 0.f;
+        D.aim_ok = 0;
         D.was_acro = -1;                   /* back in manual: angle mode takes the heading again */
     }
     if (reset_req) {   /* Delete / Shift + Delete: defaults back, saved; the camera glides to them */
@@ -672,7 +675,13 @@ static void __cdecl drone_pre(unsigned cam, float period)
         float f3[3], r3[3], u3[3], br[3];
         if (D.glued) { for (i = 0; i < 3; i++) f3[i] = D.car_f[i]; }
         else {
-            for (i = 0; i < 3; i++) f3[i] = (P[i] + Q[i]) * 0.5f + V[i] * 0.15f - pos[i];
+            float k = clampf(dt / 0.1f, 0.f, 1.f);
+            for (i = 0; i < 3; i++) {   /* follows at the car's speed, eases out its jumps: no lag, no steps */
+                float raw = (P[i] + Q[i]) * 0.5f + V[i] * 0.15f, pred = D.aim[i] + V[i] * dt;
+                D.aim[i] = D.aim_ok ? pred + (raw - pred) * k : raw;
+                f3[i] = D.aim[i] - pos[i];
+            }
+            D.aim_ok = 1;
             f3[1] += 0.5f;
         }
         unit(f3);
@@ -707,7 +716,13 @@ static void __cdecl drone_pre(unsigned cam, float period)
         float k = D.trans_left > 0.f ? clampf(dt / D.trans_left, 0.f, 1.f) : 1.f;
         for (i = 0; i < 3; i++) { pos[i] += (D.glue_pos[i] - pos[i]) * k; D.v[i] = V[i]; }
     }
-    for (i = 0; i < 3; i++) vel[i] = D.pre_v[i] = D.v[i] * D.scale;
+    if (D.follow && set("FollowCollision") == 0.f) {
+        /* through the walls: the DLL moves the camera itself. The game only moves it when it finds ground under the
+           new point; inside the scenery it found none, the camera froze then jumped (log 2026-11-27: 720-795 km/h at
+           a fixed height). The game gets no velocity, so its own move and contacts do nothing. */
+        for (i = 0; i < 3; i++) { pos[i] += D.v[i] * dt; vel[i] = D.pre_v[i] = 0.f; }
+    } else
+        for (i = 0; i < 3; i++) vel[i] = D.pre_v[i] = D.v[i] * D.scale;
 
     D.log_t += dt;
     if (D.log_t > 2.f) {
