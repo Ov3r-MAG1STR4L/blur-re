@@ -83,6 +83,7 @@ local shuffled = false                    -- the session's random start is drawn
 local clock = 0                           -- s: sum of the frame times the game passes to FrameUpdate (1/60 if none)
 local pending = nil                       -- { time, music_type } (created in hooks)
 local last_action, last_l3, last_key = -100, -100, ""
+local in_photo = false                          -- photo mode: 9 / 0 pick a drone follow mode (photocam.dll, 2026-11-27)
 local pos, track_start, shown = 0, nil, false   -- shuffle position playing, its start (clock), its banner shown
 local banner = nil
 local hud_ready = false                   -- the race HUD screen is up (gadgets made under the intro sit elsewhere)
@@ -529,7 +530,7 @@ local function tick(dt)
 		key = ok and tostring(key or "") or ""
 		if key ~= last_key then                           -- a held key keeps its value: new keys only
 			last_key = key
-			if key == NEXT_KEY1 or key == NEXT_KEY2 then next_track() end
+			if (key == NEXT_KEY1 or key == NEXT_KEY2) and not in_photo then next_track() end
 			-- test build only: 1 / 2 cover x, 3 / 4 cover y, 5 / 6 text shift, 7 / 8 panel height (0.1 unit a press)
 			local d = TUNE and ({ CMN_1 = { -1, 0, 0, 0 }, CMN_2 = { 1, 0, 0, 0 }, CMN_3 = { 0, -1, 0, 0 },
 				CMN_4 = { 0, 1, 0, 0 }, CMN_5 = { 0, 0, -1, 0 }, CMN_6 = { 0, 0, 1, 0 },
@@ -593,6 +594,7 @@ function M.GoScreen(screen, context)
 	local ctx = type(UIEnums) == "table" and UIEnums.Context
 	if context ~= nil and type(ctx) == "table" and context ~= ctx.Main then return end
 	local s = string.lower(tostring(screen))
+	in_photo = s == "ingame\\photomode.lua"
 	local ingame = string.sub(s, 1, 7) == "ingame\\"     -- HUD, pause, wrecked...: all part of the race
 	local start = s == "ingame\\introrace.lua" or s == "ingame\\hud.lua"
 	-- Options, Help, garage, popups (quit?): reached from the pause menu too, the race is not over

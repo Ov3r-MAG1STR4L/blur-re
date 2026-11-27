@@ -51,27 +51,11 @@ CrashSpeed=20
 # m/s lost in one hit = crash (engines cut)
 CrashTime=1.5
 # seconds without engines after a crash
-# --- autopilot (drone): T = next car (0 = yours), Y = next mode: chase, low chase, side, front, orbit, top, watch ---
-# any drone key or stick takes the control back (manual)
+# --- follow modes (drone): Y = on / off; while on: keys 1..9, 0 = mode; T = next car (0 = yours) ---
+# while on, the flying keys tune the mode: Z/S distance, R/F height, Q/D offset (orbit: speed), A/E zoom
+# the per-mode values are kept in photocam_modes.txt
 TargetKey=84
 AutoKey=89
-ChaseDist=10
-# chase: metres behind the car
-ChaseHeight=3
-# chase: metres above it
-OrbitRadius=12
-OrbitHeight=4
-OrbitSpeed=35
-# orbit: degrees per second
-TopHeight=30
-TopBack=12
-LowDist=6
-LowHeight=1.2
-# low chase: FPV close to the road
-SideDist=7
-SideHeight=1.5
-FrontDist=10
-FrontHeight=2
 AutoThrust=5
 # autopilot thrust to weight (5 g: keeps up with a car flat out)
 AutoDrag=0.1

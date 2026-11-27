@@ -279,6 +279,13 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     pris (pas de virage coupé à travers un mur, suit les dérapages). Pilote auto plus puissant pour les voitures
     lancées : `AutoThrust` 5 g, `AutoDrag` 0,1, inclinaison 70°. Test : 20 vérifications (trace comprise).
     Stabilisé ↔ acro (« drone normal / pro ») : F7.
+  - **v3, disposition de l'utilisateur (2026-11-27, pas testée en jeu)** : une touche = une action. Y = modes de
+    suivi on / off ; pendant ce temps 1..9, 0 (rangée du haut, AZERTY & é " ' ( - è _ ç à) = mode, et les touches de
+    vol règlent le mode en direct : Z / S distance, R / F hauteur, Q / D décalage (orbite, spirale : vitesse),
+    A / E zoom (FOV). Valeurs gardées par mode dans `photocam_modes.txt` (écrit au relâchement). 10 modes :
+    poursuite, poursuite basse, côté, devant, orbite, survol, spectateur, embarquée (pare-chocs, regarde où va la
+    voiture, rappel x4), spirale (orbite dont rayon et hauteur respirent), duel (cadre la voiture et sa rivale la
+    plus proche à < 150 m). `musicctl` : ç / à (morceau suivant) ignorées en mode photo.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**
