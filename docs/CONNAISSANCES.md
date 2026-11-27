@@ -223,7 +223,25 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
   - Bascule de l'exe vendu (0x40B6E0, bouton 0x16 = Back + LB) : `[0x111B3A0]` (`CameraChoice`, Enum vtable
     0xE66980, valeur +0x28) passe de 1 (caméra de jeu) à 0x326 = 806 (`Cam2::E_FlyCamera`) et inversement ; le
     sélecteur appelle ensuite `SetType`. `photocam.dll` fait la même bascule sur **F8** (`DroneKey`, code de
-    touche virtuelle, fenêtre de Blur au premier plan). **Construit, pas testé en jeu.**
+    touche virtuelle, fenêtre de Blur au premier plan). **En jeu : la valeur change (journal) mais la caméra
+    reste la même** : le jeu vendu n'applique plus ce choix. Piste FlyCamera abandonnée.
+- **`C_PhotoCamera2::TimeStep` dans l'exe** (0x411540..0x411AA7, `edi` = caméra, `[ebp+8]` = pas, 1/60 s ; `OnUpdate`
+  fait 2 pas de 1/60 par image, quelle que soit la fréquence) : champs +0x2C position, +0x38 et +0x48 orientation
+  (quaternion x y z w, les deux écrits), +0x58 FOV (rad), +0xB4..+0xBC commande de déplacement (x, -, z), +0xC0
+  lacet, +0xC4 tangage, +0xC8 roulis, +0xCC zoom, +0xD0 montée, +0xD8 vitesse. Appels : 0x410D40 `UpdatePhantom`
+  (site 0x4119F2, juste après la dernière écriture de vitesse), 0x410ED0 `HeightConstraint`, 0x410340
+  `RangeConstraint`, 0x40F7C0 `RenderContacts`, 0x40F870 `ProcessContacts`, puis 0x411A13 intégration de la
+  position, 0x410720 `GroundBelow` (la caméra ne bouge que s'il y a un sol dessous). **Fort** (désassemblage +
+  code source).
+- **Drone FPV** (`photocam.dll`, 2026-11-27, **construit, pas testé en jeu**) : crochet A (0x4119F2) = physique du
+  drone (poussée selon l'axe haut du drone, gravité, traînée linéaire, rotations acro locales, caméra inclinée
+  de `CamTilt`, FOV `DroneFov`) écrite dans la vitesse et l'orientation ; crochet B (0x411A13) = vitesse relue après
+  les collisions du jeu (rebond `Bounce`, crash au-delà de `CrashSpeed` : moteurs coupés `CrashTime` s). Pas réel
+  mesuré (moyenne des écarts entre appels), vitesse remise à l'échelle du pas du jeu. Commandes = celles que le
+  jeu lit pour la caméra photo, en Mode 2 : stick gauche haut / bas = gaz (centre = vol stationnaire), gauche /
+  droite = lacet ; stick droit = tangage / roulis ; au clavier les touches de déplacement de la caméra photo et la
+  souris. Sens à régler en jeu (`Sign*`). F8 = drone / caméra photo normale. Journal : vitesse, hauteur, gaz,
+  valeurs max des commandes toutes les 2 s.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**

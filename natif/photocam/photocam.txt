@@ -1,17 +1,46 @@
-# photocam.dll: photo camera limits (game defaults in brackets)
+# photocam.dll settings (game defaults in brackets). Lines "Name=value", # = comment.
+# --- photo camera limits ---
 RangeRadius=5000
 # [10] m around the car
 HeightLimit=500
 # [4] m above the ground
 MoveSpeed=30
-# [12]
+# [12] photo camera speed
 VerticalSpeed=15
 # [4]
 FovMax=120
 # [80] degrees
 CameraRadius=0.5
 # [0.5] m collision sphere (walls)
-# [0] dev key combos: F9 debug camera menu (Fly), fly camera WASD + mouse, F10 freeze, F11 debug menu
 DebugKeyCombos=1
-# drone camera on / off (Windows virtual-key code: 119 = F8, 118 = F7, 45 = Insert)
+# [0] dev key combos: F10 freezes the game
+# --- FPV drone (photo mode) ---
+Drone=1
+# 1 = the photo mode opens as a drone
 DroneKey=119
+# drone / photo camera switch (virtual-key code: 119 = F8, 118 = F7, 45 = Insert)
+Gravity=9.81
+ThrustToWeight=3
+# full throttle = 3 g. Centred stick (no key) = hover, stick down = engines off
+Drag=0.3
+# air drag: top speed about (ThrustToWeight - 1) x 9.81 / Drag m/s
+PitchRate=400
+# degrees per second at full input
+RollRate=500
+YawRate=250
+CamTilt=25
+# camera tilted up from the drone, degrees
+DroneFov=110
+# degrees
+Bounce=0.3
+# 0 = walls absorb the hit, 1 = full rebound
+CrashSpeed=12
+# m/s lost in one hit = crash (engines cut)
+CrashTime=1.5
+# seconds without engines after a crash
+# 1 or -1 if a control or the camera tilt goes the wrong way
+SignThrottle=1
+SignYaw=1
+SignPitch=1
+SignRoll=1
+SignTilt=1
