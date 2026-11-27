@@ -32,6 +32,18 @@ int main(void)
     q = qaxis(0.f, 1.f, 0.f, 0.f);
     for (k = 0; k < 200; k++) q = qease(q, qaxis(0.f, 1.f, 0.f, 2.f), 0.1f);
     qrot(q, Z, o); qrot(qaxis(0.f, 1.f, 0.f, 2.f), Z, f); check(near3(o, f), "qease converges");
+    /* trail: car went along +x for 20 m, then turned to +z for 6 m; 10 m back = on the first leg, 4 m before the turn */
+    {
+        float p[3], back[3], dir[3];
+        trail_reset();
+        for (k = 0; k <= 40; k++) { p[0] = k * 0.5f; p[1] = 0.f; p[2] = 0.f; trail_add(p); }
+        for (k = 1; k <= 12; k++) { p[0] = 20.f; p[1] = 0.f; p[2] = k * 0.5f; trail_add(p); }
+        check(trail_back(p, 10.f, back, dir) && fabsf(back[0] - 16.f) < 1e-3f && fabsf(back[2]) < 1e-3f && dir[0] > 0.99f,
+              "trail_back follows the path round the corner");
+        check(!trail_back(p, 100.f, back, dir), "trail_back: trail too short");
+        p[0] = 500.f; trail_add(p);
+        check(trail_n == 1, "trail resets on a teleport");
+    }
     printf(fails ? "%d FAILED\n" : "all ok\n", fails);
     return fails != 0;
 }

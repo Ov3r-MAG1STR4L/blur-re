@@ -272,6 +272,13 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     (`AutoKv`, inclinaison max `AutoMaxTilt`) ; le corps du drone s'y oriente (`AutoLevel`), la même physique vole.
     Caméra : visée sur la voiture, une part de l'inclinaison du drone en roulis (`BankCam`). Toute touche du drone
     ou stick = retour au manuel. `natif/photocam/test_drone.c` : 17 vérifications des quaternions et des sens.
+  - **v2 (2026-11-27, demandes de l'utilisateur, pas testé en jeu)** : Y parcourt seulement les modes automatiques
+    (poursuite, poursuite basse, côté, devant, orbite, survol, spectateur qui garde sa place) ; le manuel revient
+    par une touche du drone. Les poursuites suivent la **trace de la voiture** (un point tous les 0,5 m, 1024
+    points, remise à zéro sur un saut > 150 m) : le point visé est à `ChaseDist` m en arrière le long du chemin
+    pris (pas de virage coupé à travers un mur, suit les dérapages). Pilote auto plus puissant pour les voitures
+    lancées : `AutoThrust` 5 g, `AutoDrag` 0,1, inclinaison 70°. Test : 20 vérifications (trace comprise).
+    Stabilisé ↔ acro (« drone normal / pro ») : F7.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**

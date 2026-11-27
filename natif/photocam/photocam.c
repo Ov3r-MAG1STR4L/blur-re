@@ -77,8 +77,12 @@ static Set sets[] = {
     {"ChaseDist", 10.f}, {"ChaseHeight", 3.f},              /* m behind / above the car */
     {"OrbitRadius", 12.f}, {"OrbitHeight", 4.f}, {"OrbitSpeed", 35.f},   /* m, m, deg/s */
     {"TopHeight", 30.f}, {"TopBack", 12.f},
+    {"LowDist", 6.f}, {"LowHeight", 1.2f},                  /* low chase: FPV close to the road */
+    {"SideDist", 7.f}, {"SideHeight", 1.5f},
+    {"FrontDist", 10.f}, {"FrontHeight", 2.f},
+    {"AutoThrust", 5.f}, {"AutoDrag", 0.1f},                /* autopilot: thrust to weight, drag (fast cars) */
     {"AutoKp", 1.5f}, {"AutoKv", 4.f},                       /* position / velocity gains, 1/s */
-    {"AutoMaxTilt", 60.f}, {"AutoLevel", 8.f},               /* deg, 1/s */
+    {"AutoMaxTilt", 70.f}, {"AutoLevel", 10.f},               /* deg, 1/s */
     {"BankCam", 0.6f},                                       /* share of the drone's bank the camera shows */
     {"SignBank", 1.f},
     {"SignThrottle", 1.f}, {"SignYaw", 1.f}, {"SignPitch", 1.f}, {"SignRoll", 1.f}, {"SignTilt", 1.f},
@@ -165,8 +169,50 @@ static void qrot(Quat q, const float v[3], float out[3])   /* v' = q v q* */
 
 /* ---- drone state (game thread only, except drone_on) ---- */
 static volatile int drone_on = 0, acro = 0;
-static volatile int auto_mode = 0, target = 0;    /* auto_mode: 0 manual, 1 chase, 2 orbit, 3 top */
-static const char *MODE_NAME[4] = {"manual", "chase", "orbit", "top"};
+/* auto_mode: 0 manual (any drone key / stick), Y cycles 1..NMODES */
+enum { M_MANUAL, M_CHASE, M_LOW, M_SIDE, M_FRONT, M_ORBIT, M_TOP, M_WATCH, NMODES = M_WATCH };
+static volatile int auto_mode = 0, target = 0;
+static const char *MODE_NAME[NMODES + 1] = {"manual", "chase", "low chase", "side", "front", "orbit", "top", "watch"};
+
+/* trail of the followed car (its own path): the chase modes fly where it went, not straight at it, so they keep
+   to the road it took (no corner cutting through walls) and follow drifts and fast lines */
+#define TRAIL 1024
+static float trail[TRAIL][3];
+static int trail_n, trail_head;
+
+static void trail_reset(void) { trail_n = 0; trail_head = 0; }
+static void trail_add(const float P[3])
+{
+    float *last = trail[(trail_head + TRAIL - 1) % TRAIL];
+    float d2 = (P[0] - last[0]) * (P[0] - last[0]) + (P[1] - last[1]) * (P[1] - last[1]) + (P[2] - last[2]) * (P[2] - last[2]);
+    if (trail_n && d2 > 150.f * 150.f) trail_reset();        /* respawn / teleport: start again */
+    if (trail_n && d2 < 0.5f * 0.5f) return;                 /* one point every 0.5 m */
+    trail[trail_head][0] = P[0]; trail[trail_head][1] = P[1]; trail[trail_head][2] = P[2];
+    trail_head = (trail_head + 1) % TRAIL;
+    if (trail_n < TRAIL) trail_n++;
+}
+/* point `dist` m back along the trail from the car (P), and the trail's direction there; 0 if the trail is short */
+static int trail_back(const float P[3], float dist, float out[3], float tangent[3])
+{
+    float prev[3] = {P[0], P[1], P[2]}, acc = 0.f;
+    int k;
+    for (k = 1; k <= trail_n; k++) {
+        const float *q = trail[(trail_head + TRAIL - k) % TRAIL];
+        float d = sqrtf((q[0] - prev[0]) * (q[0] - prev[0]) + (q[1] - prev[1]) * (q[1] - prev[1]) + (q[2] - prev[2]) * (q[2] - prev[2]));
+        if (acc + d >= dist && d > 1e-4f) {
+            float t = (dist - acc) / d;
+            int i;
+            for (i = 0; i < 3; i++) {
+                out[i] = prev[i] + (q[i] - prev[i]) * t;
+                tangent[i] = (prev[i] - q[i]) / d;
+            }
+            return 1;
+        }
+        acc += d;
+        prev[0] = q[0]; prev[1] = q[1]; prev[2] = q[2];
+    }
+    return 0;
+}
 static volatile LONGLONG photo_seen;   /* last photo-camera step (QPC): photo mode open if recent */
 static struct {
     int active;
@@ -182,6 +228,7 @@ static struct {
     float heading;                          /* angle mode: yaw angle, rad */
     int was_acro;
     float orbit;          /* orbit angle, rad */
+    float hold[3];        /* watch: the spot the drone keeps */
     int last_mode, last_target;
 } D;
 static LARGE_INTEGER freq;
@@ -363,29 +410,45 @@ static void __cdecl drone_pre(unsigned cam, float period)
     if (auto_mode && manual > 0.3f) auto_mode = 0;
     if (auto_mode != D.last_mode || target != D.last_target) {
         say("autopilot: %s, car %d%s", MODE_NAME[auto_mode], target, target == 0 ? " (player)" : "");
-        if (auto_mode == 2 && vehicle(target, P, V, F)) D.orbit = atan2f(pos[0] - P[0], pos[2] - P[2]);
+        if (target != D.last_target) trail_reset();
+        if (auto_mode == M_ORBIT && vehicle(target, P, V, F)) D.orbit = atan2f(pos[0] - P[0], pos[2] - P[2]);
+        for (i = 0; i < 3; i++) D.hold[i] = pos[i];
         D.last_mode = auto_mode;
         D.last_target = target;
         D.was_acro = -1;                   /* back in manual: angle mode takes the heading again */
     }
     if (auto_mode && vehicle(target, P, V, F)) {
-        float Dp[3], T[3], th, maxh, mag, L[3], u[3], fw[3], r[3], tw = set("ThrustToWeight") * g;
+        float Dp[3], T[3], th, maxh, mag, L[3], u[3], fw[3], r[3], tw = set("AutoThrust") * g, tdir[3];
         autop = 1;
-        if (auto_mode == 1) {
-            for (i = 0; i < 3; i++) Dp[i] = P[i] - F[i] * set("ChaseDist");
-            Dp[1] += set("ChaseHeight");
-        } else if (auto_mode == 2) {
+        trail_add(P);
+        if (auto_mode == M_CHASE || auto_mode == M_LOW || auto_mode == M_SIDE) {
+            float back = auto_mode == M_CHASE ? set("ChaseDist") : auto_mode == M_LOW ? set("LowDist") : 2.f;
+            float h = auto_mode == M_CHASE ? set("ChaseHeight") : auto_mode == M_LOW ? set("LowHeight") : set("SideHeight");
+            if (!trail_back(P, back, Dp, tdir)) {
+                for (i = 0; i < 3; i++) { Dp[i] = P[i] - F[i] * back; tdir[i] = F[i]; }
+            }
+            if (auto_mode == M_SIDE) {   /* beside the car: right of its path */
+                float hl = sqrtf(tdir[0] * tdir[0] + tdir[2] * tdir[2]);
+                if (hl > 1e-3f) { Dp[0] += tdir[2] / hl * set("SideDist"); Dp[2] -= tdir[0] / hl * set("SideDist"); }
+            }
+            Dp[1] += h;
+        } else if (auto_mode == M_FRONT) {
+            for (i = 0; i < 3; i++) Dp[i] = P[i] + F[i] * set("FrontDist");
+            Dp[1] += set("FrontHeight");
+        } else if (auto_mode == M_WATCH) {
+            for (i = 0; i < 3; i++) Dp[i] = D.hold[i];
+        } else if (auto_mode == M_ORBIT) {
             D.orbit += set("OrbitSpeed") * 0.0174533f * dt;
             Dp[0] = P[0] + sinf(D.orbit) * set("OrbitRadius");
             Dp[2] = P[2] + cosf(D.orbit) * set("OrbitRadius");
             Dp[1] = P[1] + set("OrbitHeight");
         } else {
-            for (i = 0; i < 3; i++) Dp[i] = P[i] - F[i] * set("TopBack");
+            if (!trail_back(P, set("TopBack"), Dp, tdir)) for (i = 0; i < 3; i++) Dp[i] = P[i] - F[i] * set("TopBack");
             Dp[1] += set("TopHeight");
         }
         for (i = 0; i < 3; i++) {   /* wanted velocity = the car's + a pull to the spot; acceleration to get it */
-            float vdes = V[i] + clampf((Dp[i] - pos[i]) * set("AutoKp"), -40.f, 40.f);
-            T[i] = (vdes - D.v[i]) * set("AutoKv") + D.v[i] * set("Drag");
+            float vdes = (auto_mode == M_WATCH ? 0.f : V[i]) + clampf((Dp[i] - pos[i]) * set("AutoKp"), -60.f, 60.f);
+            T[i] = (vdes - D.v[i]) * set("AutoKv") + D.v[i] * set("AutoDrag");
         }
         T[1] += g;
         if (T[1] < 0.2f * g) T[1] = 0.2f * g;
@@ -439,7 +502,10 @@ static void __cdecl drone_pre(unsigned cam, float period)
     else if (D.crash_left > 0.f) { D.crash_left -= dt; thrust = 0.f; }
     else thrust = g * (thr >= 0.f ? 1.f + (set("ThrustToWeight") - 1.f) * thr : 1.f + thr);
     qrot(D.body, Y, up);
-    for (i = 0; i < 3; i++) D.v[i] += (up[i] * thrust - D.v[i] * set("Drag")) * dt;
+    {   /* a racing drone on autopilot: less drag, it has to keep up with a car flat out */
+        float drag = autop ? set("AutoDrag") : set("Drag");
+        for (i = 0; i < 3; i++) D.v[i] += (up[i] * thrust - D.v[i] * drag) * dt;
+    }
     D.v[1] -= g * dt;
 
     /* camera = body tilted up, wide angle; velocity in game-step units (the game integrates with its own period) */
@@ -640,7 +706,7 @@ static DWORD WINAPI worker(LPVOID p)
             float P[3], V[3], F[3];
             int n;
             if (t && !was_t && (n = vehicle(0, P, V, F)) > 0) target = (target + 1) % n;
-            if (a && !was_a) auto_mode = (auto_mode + 1) % 4;
+            if (a && !was_a) auto_mode = auto_mode % NMODES + 1;   /* no manual in the cycle: a drone key gives it */
             was_t = t;
             was_a = a;
         }
