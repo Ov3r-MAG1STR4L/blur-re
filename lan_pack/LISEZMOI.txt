@@ -9,7 +9,7 @@ Contenu :
 - Les IA ont des mods en course perso (avec l'option Mods activée) : un mod par emplacement,
   toujours le même pour une IA donnée, sur chaque PC. D'après le patch « IA avec mods » de Md
   (Blur Map Builder, licence MIT : amax\dlls\LICENSE_aimods.txt), appliqué en mémoire par
-  amax\dllsimods.dll (Blur.exe n'est pas modifié).
+  amax\dlls\aimods.dll (Blur.exe n'est pas modifié).
 - Aussi en carrière : les IA tiennent mieux leur trajectoire (moins de zigzags) et Shannon,
   le dernier boss, est plus coriace (« Evil Shannon »).
 
