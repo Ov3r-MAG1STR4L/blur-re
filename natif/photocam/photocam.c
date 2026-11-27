@@ -21,7 +21,7 @@
    Hamilton matrix R(q) of the stored quaternion and moves by R^T * input, so a local vector v goes to the world as
    conj(q) v q. The drone keeps its body in the usual convention (v -> b v b*, x right, y up, z forward) and
    exchanges conj(b) with the game. Before that fix (first flights), thrust and view disagreed once tilted.
-   Controls read by the DLL itself (2026-11-27): keyboard Z / S pitch, Q / D roll, A / E yaw, Space / Shift
+   Controls read by the DLL itself (2026-11-27): keyboard Z / S pitch, Q / D roll, A / E yaw, R / F
    throttle up / down (none = hover), mouse x (the game's photo look input) = yaw; pad (XInput, Mode 2): left stick
    throttle + yaw, right stick pitch + roll. */
 #include <windows.h>
@@ -65,7 +65,8 @@ static Set sets[] = {
     {"PitchRate", 300.f},         /* acro: deg/s at full input */
     {"RollRate", 350.f},
     {"YawRate", 180.f},           /* both modes */
-    {"CamTilt", 25.f},            /* camera tilted up from the drone body, deg */
+    {"CamTilt", 25.f},            /* acro: camera tilted up from the drone body, deg (flying tilted forward) */
+    {"CamTiltAngle", 0.f},        /* angle mode: same, level camera by default */
     {"DroneFov", 110.f},          /* deg */
     {"Bounce", 0.3f},             /* share of the impact given back by a wall */
     {"CrashSpeed", 20.f},         /* m/s lost in one hit: crash */
@@ -234,7 +235,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
         GetWindowThreadProcessId(GetForegroundWindow(), &pid);
         thr = yaw = roll = pitch = 0.f;
         if (pid == GetCurrentProcessId()) {
-            thr = (float)(key(VK_SPACE) - key(VK_SHIFT));
+            thr = (float)(key('R') - key('F'));   /* Space takes the photo, Ctrl opens the effects */
             pitch = (float)(key('Z') - key('S'));
             roll = (float)(key('D') - key('Q'));
             yaw = (float)(key('E') - key('A')) + clampf(in[3], -1.f, 1.f);
@@ -296,7 +297,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
     D.v[1] -= g * dt;
 
     /* camera = body tilted up, wide angle; velocity in game-step units (the game integrates with its own period) */
-    tilt = set("CamTilt") * set("SignTilt") * 0.0174533f;
+    tilt = set(acro ? "CamTilt" : "CamTiltAngle") * set("SignTilt") * 0.0174533f;
     cq = qnorm(qmul(D.body, qaxis(1.f, 0.f, 0.f, -tilt)));
     orient[0] = orient2[0] = -cq.x; orient[1] = orient2[1] = -cq.y;   /* the game's convention: conj */
     orient[2] = orient2[2] = -cq.z; orient[3] = orient2[3] = cq.w;

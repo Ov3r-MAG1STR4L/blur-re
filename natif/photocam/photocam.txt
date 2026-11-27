@@ -40,7 +40,9 @@ RollRate=350
 YawRate=180
 # turn rate, both modes
 CamTilt=25
-# camera tilted up from the drone, degrees
+# acro mode: camera tilted up from the drone, degrees
+CamTiltAngle=0
+# angle mode: same (0 = level camera)
 DroneFov=110
 # degrees
 Bounce=0.3

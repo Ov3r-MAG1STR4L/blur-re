@@ -254,6 +254,9 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     utilisateur). Corrigé : le drone échange conj(corps) avec le jeu.
   - Commandes lues par la DLL : clavier Z / S tangage, Q / D roulis, A / E lacet, Espace / Maj gaz (rien =
     stationnaire), souris x (entrée de visée photo du jeu) = lacet ; manette XInput Mode 2.
+  - **En jeu (2026-11-27)** : « c'est mieux ». Espace prend la photo dans le mode photo (Entrée aussi, Ctrl = effets,
+    Échap = retour) : gaz passés sur R / F. Caméra trop levée à l'arrêt : `CamTilt` (25°) seulement en acro,
+    `CamTiltAngle` 0° en mode stabilisé.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**
