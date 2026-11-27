@@ -3429,6 +3429,16 @@ créateur d'AMAX. Code en Rust (DLL 32 bits chargées par le `d3d9.dll` d'AMAX d
   9 cinématiques et 11 vidéos de voitures inutilisées dans `ui\movies\attachments`, musiques non censurées, appels
   vocaux et `racedialogue` absents de la version finale). Lien éventuel entre les deux : **Hypothèse**. Probablement
   partagée sur le Discord de la communauté.
+- **Copie intacte de la fuite (source privée, 2026-11-28, Confirmé par la liste des fichiers)** : archive RAR de
+  93 Mo (468 Mo décompressée), 20 770 fichiers dans `Blur_Release/code`, tous datés du 29/06/2010 (16 h 42 à 17 h 16) :
+  c'est la « untouched leak » d'où part BlurRebuilt. Les fichiers communs non retouchés sont identiques
+  (`trackdata.h`) ; `GameWorld.cpp` et `PhotoCamera2.cpp` diffèrent (retouches d'uKER). **En plus de BlurRebuilt**
+  (998 fichiers) : code **Xbox 360 « Xenon »** (118 fichiers : `mercury/library/network/source/network/xenon`, succès,
+  avatars, DLC, `amax/game/xlast`), affichage **DirectX 9 d'origine** (`graphics/display`, `display2`, `movie`), outils
+  internes (applications C# dont `the_monkey` et `executer`, ferme de compilation `xfarm` avec interface PHP,
+  `buildfarmsystem`, `bizarresaver`, scripts `.wsf` de `amax/game/game/build`). **En moins** (434) : uniquement les
+  ajouts d'uKER (DX11, shaders `retail_dx11`, outils Ghidra, docs). Rien de Blur 2 en plus. Utile comme référence
+  d'origine et pour le travail X360. Hors du dépôt, lecture seule, ne pas en citer la provenance.
 - **Notre `Blur.exe` est celui d'AMAX** : SHA-1 `dcbd312a0ea26e36ff0967d567bcc890359ee8cb`, identique au `Blur.exe` de
   `amax_emu_files/blur_12.zip` (patch 1.2, daté de 2013, avec `cache/gamedata.pak` et `.sig`). Toutes leurs adresses
   valent donc chez nous. **Confirmé** (empreinte, et les 10 adresses de fonctions ci-dessous tombent sur un prologue).
