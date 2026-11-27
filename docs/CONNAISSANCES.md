@@ -218,7 +218,12 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
   lu en 0x40B623 / 0x40B677 / 0x49BDD8 / 0x850CA6). Vrai : manette Back + LB = FlyCamera on / off, Back + RB ou
   **F9** = menu des caméras (Fly, Fixed, RelativeFly, Tv…), **F10** gel, **F11** menu debug ; FlyCamera au
   clavier W/A/S/D + souris, Shift rapide, Ctrl lent, manette Y = image clé. `Camera2.CameraChoice` (Enum
-  0x111B378) = caméra choisie. `photocam.dll` met `DebugKeyCombos=1` (2026-11-27, **à tester en jeu**).
+  0x111B378) = caméra choisie. `photocam.dll` met `DebugKeyCombos=1`. **En jeu (2026-11-27)** : F10 (gel) marche ;
+  F9 dans le mode photo ouvre le panneau des effets (touche du mode photo sur PC), pas le menu des caméras.
+  - Bascule de l'exe vendu (0x40B6E0, bouton 0x16 = Back + LB) : `[0x111B3A0]` (`CameraChoice`, Enum vtable
+    0xE66980, valeur +0x28) passe de 1 (caméra de jeu) à 0x326 = 806 (`Cam2::E_FlyCamera`) et inversement ; le
+    sélecteur appelle ensuite `SetType`. `photocam.dll` fait la même bascule sur **F8** (`DroneKey`, code de
+    touche virtuelle, fenêtre de Blur au premier plan). **Construit, pas testé en jeu.**
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**

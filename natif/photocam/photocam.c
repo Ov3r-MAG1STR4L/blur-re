@@ -29,6 +29,15 @@ static Var vars[] = {   /* objects found from their constructor calls (mov ecx, 
 };
 #define NVARS (sizeof vars / sizeof vars[0])
 
+/* drone key: the game's own fly-camera toggle (pad Back + LB, 0x40B6E0) flips Camera2.CameraChoice (Debug::Enum
+   0x111B378, vtable 0xE66980, value +0x28 = 0x111B3A0) between 1 (game feed) and 806 (Cam2::E_FlyCamera); the switcher
+   then calls SetType itself. Same flip on a keyboard key (virtual-key code, Blur window in front only). */
+#define CHOICE_OBJ    0x111B378u
+#define ENUM_VTABLE   0xE66980u
+#define CAM_GAMEFEED  1
+#define CAM_FLY       806
+static int drone_key = VK_F8;
+
 static char dir[MAX_PATH];
 static FILE *logfile;
 
@@ -56,6 +65,7 @@ static void load_config(void)
         *eq = 0;
         for (i = 0; i < NVARS; i++)
             if (!_stricmp(line, vars[i].key)) vars[i].value = (float)atof(eq + 1);
+        if (!_stricmp(line, "DroneKey")) drone_key = atoi(eq + 1);
     }
     fclose(f);
 }
@@ -89,7 +99,28 @@ static DWORD WINAPI worker(LPVOID p)
             *val = vars[i].value;
         }
     }
-    return 0;
+    say("drone key: virtual-key %d", drone_key);
+    {
+        const unsigned *o = (const unsigned *)(size_t)CHOICE_OBJ;
+        int was_down = 0;
+        if (o[0] != ENUM_VTABLE || strcmp((const char *)(size_t)o[3], "Camera2.CameraChoice")) {
+            say("Camera2.CameraChoice not found: no drone key");
+            return 0;
+        }
+        for (;;) {
+            DWORD pid = 0;
+            int down;
+            Sleep(30);
+            GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+            down = pid == GetCurrentProcessId() && (GetAsyncKeyState(drone_key) & 0x8000);
+            if (down && !was_down) {
+                volatile int *choice = (volatile int *)(size_t)(CHOICE_OBJ + 0x28);
+                *choice = *choice == CAM_FLY ? CAM_GAMEFEED : CAM_FLY;
+                say("camera choice -> %d", *choice);
+            }
+            was_down = down;
+        }
+    }
 }
 
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r)

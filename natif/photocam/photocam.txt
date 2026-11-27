@@ -13,3 +13,5 @@ CameraRadius=0.5
 # [0.5] m collision sphere (walls)
 # [0] dev key combos: F9 debug camera menu (Fly), fly camera WASD + mouse, F10 freeze, F11 debug menu
 DebugKeyCombos=1
+# drone camera on / off (Windows virtual-key code: 119 = F8, 118 = F7, 45 = Insert)
+DroneKey=119
