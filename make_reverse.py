@@ -166,8 +166,10 @@ SUB_BRANCH_M = 15.0
 # player's tests 2026-11-27, per original .aid: shortcuts to drop (Speedway R: AltTwo has a jump the reverse cannot
 # take) and junctions to open for good (rule 9 "closed, opens after N cars for T s" never opened reversed: Speedway R
 # AltOne, The Money Run R AltRoute were never taken; junctions without a rule are)
-ROUTE_DROP = {"spa_barcelona_oval_2.aid": {"AltTwo", "JunctionTwo"}}
-OPEN_JUNCTIONS = {"spa_barcelona_oval_2.aid": {"JunctionOne"}, "usa_la_downtown_1.aid": {"JunctionSide"}}      # a sub-branch whose two ends are this close to the main loop is joined to the loop
+# City Breach R: AltTwo out, the rest open (player, 2026-11-27, on the route map)
+ROUTE_DROP = {"spa_barcelona_oval_2.aid": {"AltTwo", "JunctionTwo"}, "spa_barcelona_oval_1.aid": {"AltTwo", "JunctionTwo"}}
+OPEN_JUNCTIONS = {"spa_barcelona_oval_2.aid": {"JunctionOne"}, "usa_la_downtown_1.aid": {"JunctionSide"},
+                  "spa_barcelona_oval_1.aid": {"JunctionOne", "JunctionThree", "JunctionFour", "JunctionFive"}}      # a sub-branch whose two ends are this close to the main loop is joined to the loop
 # LAN pack (player's tests 2026-11-27): Brooklyn Tour reverses with nothing added (its ramp is not needed),
 # Manhattan View does not
 LAN_EXCLUDE = {"USA_NY_Dumbo2R"}
