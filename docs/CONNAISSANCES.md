@@ -297,6 +297,13 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
   - Suppr (`ResetKey`) = réglages en direct du suivi en cours remis aux valeurs d'origine (table du code, copiée
     avant la lecture de `photocam_modes.txt`), Maj + Suppr = tous les suivis ; enregistré, transition. Retour
     arrière évité : c'est « retour » (`MenuCancel`) dans les menus du jeu.
+  - **Classement (2026-11-27, construit, pas testé en jeu)** : `VLC_NewScoring::GetVehicleIndexAtRacePosition`
+    (source) lit `C_MpResults` quand la partie n'est pas locale (LAN, en ligne), sinon la `mRacePosition` de chaque
+    acteur logique (offset non trouvé : les messages de `RLRacePositionController` ne sont plus dans l'exe).
+    `C_MpResults` = objet fixe 0x12260A8 (tous les appels de 0xBBD420 / 0xBBD460 font `mov ecx, 0x12260A8`) :
+    20 cases de 0xD4 à +0x10C8, case p-1 = place p, octet +0x10C9 = index de voiture. `photocam.dll` : Page préc. /
+    Page suiv. = voiture une place devant / derrière, Début = le 1er, T = sa propre voiture ; table vérifiée (chaque
+    voiture une fois), sinon ordre de la liste et message `no race order` au journal.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**
@@ -934,7 +941,7 @@ Trois couches :
 | 0x5871B0 / 0x5871F0 | décodage / encodage des noms KSLF |
 | 0x585660 / 0x584700 / 0x5850D0 | chargement / validation / schéma KSLF |
 | 0xC31F30, 0xB824A0, 0x49B310 | index du véhicule du joueur (Lua `GetPlayerVehicleIndex`) |
-| 0xBBD420, 0xBBD460 | position en course ↔ véhicule (objet 0x12260A8) |
+| 0xBBD420, 0xBBD460 | `C_MpResults` (objet fixe 0x12260A8) : place d'un véhicule / véhicule à une place (LAN, en ligne) |
 | 0x4C5E20 | lecture du CSV de difficulté (RaceDirectorSystem) |
 | 0xBC1E70 | préparation de l'épreuve |
 | 0xBBDD80 | construction des chemins `.level` / `.aid` |

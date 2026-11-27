@@ -51,11 +51,16 @@ CrashSpeed=20
 # m/s lost in one hit = crash (engines cut)
 CrashTime=1.5
 # seconds without engines after a crash
-# --- follow modes (drone): Y = on / off; while on: keys 1..9, 0 = mode; T = next car (0 = yours) ---
+# --- follow modes (drone): Y = on / off; while on: keys 1..9, 0 = mode ---
 # while on, the flying keys tune the mode: Z/S distance, R/F height, Q/D offset (orbit: speed), A/E zoom
 # the per-mode values are kept in photocam_modes.txt
 TargetKey=84
+# T: back to your own car
 AutoKey=89
+UpKey=33
+DownKey=34
+LeaderKey=36
+# Page Up / Page Down: car one place ahead / behind in the race, Home: the leader
 Transition=0.8
 ResetKey=46
 # Delete: the current follow mode's live tuning back to default; Shift + Delete: every mode

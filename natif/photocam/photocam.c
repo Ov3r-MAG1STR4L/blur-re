@@ -73,7 +73,8 @@ static Set sets[] = {
     {"CrashSpeed", 20.f},         /* m/s lost in one hit: crash */
     {"CrashTime", 1.5f},          /* s without thrust after a crash */
     /* follow modes: Y on / off, keys 1..9, 0 = mode, T = next car (0 = the player's); per-mode values: table below */
-    {"TargetKey", 84.f}, {"AutoKey", 89.f},
+    {"TargetKey", 84.f}, {"AutoKey", 89.f},                   /* T: back to your car; Y: follow modes */
+    {"UpKey", 33.f}, {"DownKey", 34.f}, {"LeaderKey", 36.f},    /* Page Up / Page Down / Home: car ahead, behind, 1st */
     {"Transition", 0.8f},
     {"ResetKey", 46.f},                                       /* Delete: this mode's live tuning back to default; Shift: all */                                     /* s: camera, zoom and onboard position glide between modes */
     {"AutoThrust", 5.f}, {"AutoDrag", 0.1f},                /* autopilot: thrust to weight, drag (fast cars) */
@@ -343,6 +344,26 @@ static int vehicle(int k, float P[3], float V[3], float F[3])
 
 static void cross(const float a[3], const float b[3], float o[3]);
 static void unit(float v[3]);
+
+/* race order. C_MpResults (static object 0x12260A8, network / LAN races: VLC_NewScoring::GetVehicleIndexAtRacePosition
+   reads it when the game is not local): 20 slots of 0xD4 bytes from +0x10C8, one per place (slot p-1 = place p),
+   byte +0x10C9 = vehicle index (Blur.exe 0xBBD460, GetVehicleIndexAtRacePosition; 0xBBD420 the other way).
+   order[p] = vehicle at place p+1. Returns the count, 0 if the table does not hold each car once (solo race: empty,
+   seen 2026-10). */
+static int race_order(int order[20])
+{
+    float P[3], V[3], F[3];
+    int n = vehicle(0, P, V, F), seen = 0, p;
+    const unsigned char *t = (const unsigned char *)(size_t)(0x12260A8u + 0x10C8u);
+    if (n <= 0 || !readable(t, 20 * 0xD4)) return 0;
+    for (p = 0; p < n; p++) {
+        int v = (signed char)t[p * 0xD4 + 1];
+        if (v < 0 || v >= n || (seen & (1 << v))) return 0;
+        seen |= 1 << v;
+        order[p] = v;
+    }
+    return n;
+}
 
 /* car k's own axes (up = AY +0xD8, forward = AZ +0xE4; right rebuilt as up x forward, the drone's convention) */
 static int car_axes(int k, float r[3], float u[3], float f[3])
@@ -805,6 +826,7 @@ static DWORD WINAPI worker(LPVOID p)
     int key = (int)set("DroneKey"), mkey = (int)set("ModeKey"), was_down = 0, was_mdown = 0;
     int tkey = (int)set("TargetKey"), akey = (int)set("AutoKey"), was_t = 0, was_a = 0, was_digit[10] = {0};
     int rkey = (int)set("ResetKey"), was_r = 0;
+    int ukey = (int)set("UpKey"), dkey = (int)set("DownKey"), lkey = (int)set("LeaderKey"), was_u = 0, was_d = 0, was_l = 0;
     (void)p;
     for (tries = 0; tries < 600; tries++) {   /* up to 60 s: the exe's static constructors may not have run yet */
         for (i = 0; i < NVARS && built(&vars[i]); i++) ;
@@ -851,7 +873,28 @@ static DWORD WINAPI worker(LPVOID p)
             int t = front && photo && (GetAsyncKeyState(tkey) & 0x8000), a = front && photo && (GetAsyncKeyState(akey) & 0x8000);
             float P[3], V[3], F[3];
             int n, k;
-            if (t && !was_t && (n = vehicle(0, P, V, F)) > 0) target = (target + 1) % n;
+            if (t && !was_t) target = 0;                                   /* T: your own car */
+            {   /* Page Up / Page Down: the car one place ahead / behind in the race; Home: the leader */
+                int u = front && photo && (GetAsyncKeyState(ukey) & 0x8000), dn = front && photo && (GetAsyncKeyState(dkey) & 0x8000);
+                int l = front && photo && (GetAsyncKeyState(lkey) & 0x8000), order[20], m;
+                if ((u && !was_u) || (dn && !was_d) || (l && !was_l)) {
+                    if ((m = race_order(order)) > 0) {
+                        int pl = 0;
+                        while (pl < m && order[pl] != target) pl++;
+                        if (pl == m) pl = 0;
+                        if (l && !was_l) pl = 0;
+                        else if (u && !was_u) pl = pl > 0 ? pl - 1 : 0;
+                        else pl = pl < m - 1 ? pl + 1 : m - 1;
+                        target = order[pl];
+                        say("race order: place %d = car %d", pl + 1, target);
+                    } else if ((n = vehicle(0, P, V, F)) > 0) {            /* no race order: list order */
+                        if (l && !was_l) target = 0;
+                        else target = (target + ((u && !was_u) ? n - 1 : 1)) % n;
+                        say("no race order (MpResults table empty): list order, car %d", target);
+                    }
+                }
+                was_u = u; was_d = dn; was_l = l;
+            }
             if (a && !was_a) auto_on = !auto_on;
             for (k = 0; k < 10; k++) {
                 int d = front && photo && auto_on && (GetAsyncKeyState('0' + k) & 0x8000);
