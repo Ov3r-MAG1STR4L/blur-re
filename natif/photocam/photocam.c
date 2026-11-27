@@ -269,6 +269,8 @@ static struct {
     int was_acro;
     float orbit;          /* orbit angle, rad */
     float hold[3];        /* watch: the spot the drone keeps */
+    int glued;            /* onboard: camera written on the car, no flight physics */
+    float glue_pos[3], car_r[3], car_u[3], car_f[3];
     int last_mode, last_target;
 } D;
 static LARGE_INTEGER freq;
@@ -330,6 +332,31 @@ static int vehicle(int k, float P[3], float V[3], float F[3])
         F[1] = 0.f;
     }
     return (int)n;
+}
+
+static void cross(const float a[3], const float b[3], float o[3]);
+static void unit(float v[3]);
+
+/* car k's own axes (up = AY +0xD8, forward = AZ +0xE4; right rebuilt as up x forward, the drone's convention) */
+static int car_axes(int k, float r[3], float u[3], float f[3])
+{
+    unsigned rr = rd(0x11AA04Cu), a;
+    const float *m;
+    int i;
+    if (rr) rr = rd(rr + 0xC90);
+    if (rr) rr = rd(rr + 0x30);
+    if (rr) rr = rd(rr + 0xA10);
+    if (!rr || k < 0 || k >= (int)rd(rr + 0x1A0)) return 0;
+    a = rd(rr + 0x68 + k * 0x10);
+    if (!a || !readable((void *)(size_t)(a + 0xCC), 0x24)) return 0;
+    m = (const float *)(size_t)(a + 0xCC);
+    for (i = 0; i < 3; i++) { u[i] = m[3 + i]; f[i] = m[6 + i]; }
+    unit(u);
+    unit(f);
+    cross(u, f, r);
+    unit(r);
+    cross(f, r, u);
+    return 1;
 }
 
 static void cross(const float a[3], const float b[3], float o[3])
@@ -450,6 +477,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
     /* follow modes: where the drone should be next to the target car; the thrust and tilt that take it there; the
        same physics below. The flying keys tune the mode instead of flying. */
     mode = auto_on ? auto_mode : M_MANUAL;
+    D.glued = 0;
     (void)manual;
     if (mode != D.last_mode || target != D.last_target) {
         say("follow: %s, car %d%s", modes[mode].name, target, target == 0 ? " (player)" : "");
@@ -499,11 +527,15 @@ static void __cdecl drone_pre(unsigned cam, float period)
                     if (d2 < best) { best = d2; for (i = 0; i < 3; i++) Q[i] = Pk[i]; }
                 }
             }
+        } else if (mode == M_ONBOARD && car_axes(target, D.car_r, D.car_u, D.car_f)) {
+            /* bumper camera: no flight, the spot is written on the car itself (its own axes: slopes and roll) */
+            for (i = 0; i < 3; i++)
+                Dp[i] = D.glue_pos[i] = P[i] + D.car_f[i] * m->dist + D.car_u[i] * m->height + D.car_r[i] * m->side;
+            D.glued = 1;
         } else if (mode == M_FRONT || mode == M_ONBOARD) {
             for (i = 0; i < 3; i++) Dp[i] = P[i] + F[i] * m->dist;
             Dp[0] += F[2] * m->side; Dp[2] -= F[0] * m->side;
             Dp[1] += m->height;
-            if (mode == M_ONBOARD) kp_gain *= 4.f;    /* glued to the car */
         } else if (mode == M_WATCH) {
             for (i = 0; i < 3; i++) Dp[i] = D.hold[i];
         } else {   /* orbit, spiral */
@@ -581,7 +613,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
                       with part of the drone's bank */
         static const float X[3] = {1.f, 0.f, 0.f};
         float f3[3], r3[3], u3[3], br[3];
-        if (mode == M_ONBOARD) { f3[0] = F[0]; f3[1] = -0.08f; f3[2] = F[2]; }
+        if (D.glued) { for (i = 0; i < 3; i++) f3[i] = D.car_f[i]; }
         else {
             for (i = 0; i < 3; i++) f3[i] = (P[i] + Q[i]) * 0.5f + V[i] * 0.15f - pos[i];
             f3[1] += 0.5f;
@@ -591,7 +623,10 @@ static void __cdecl drone_pre(unsigned cam, float period)
         unit(r3);
         cross(f3, r3, u3);
         qrot(D.body, X, br);
-        cq = qmul(qbasis(r3, u3, f3), qaxis(0.f, 0.f, 1.f, asinf(clampf(br[1], -1.f, 1.f)) * set("BankCam") * set("SignBank")));
+        if (D.glued)   /* the car's own frame, a touch down */
+            cq = qmul(qbasis(D.car_r, D.car_u, D.car_f), qaxis(1.f, 0.f, 0.f, 0.06f));
+        else
+            cq = qmul(qbasis(r3, u3, f3), qaxis(0.f, 0.f, 1.f, asinf(clampf(br[1], -1.f, 1.f)) * set("BankCam") * set("SignBank")));
         cq = qnorm(cq);
     } else {
         tilt = set(acro ? "CamTilt" : "CamTiltAngle") * set("SignTilt") * 0.0174533f;
@@ -600,6 +635,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
     orient[0] = orient2[0] = -cq.x; orient[1] = orient2[1] = -cq.y;   /* the game's convention: conj */
     orient[2] = orient2[2] = -cq.z; orient[3] = orient2[3] = cq.w;
     *fov = (autop ? modes[mode].fov : set("DroneFov")) * 0.0174533f;
+    if (D.glued) for (i = 0; i < 3; i++) { pos[i] = D.glue_pos[i]; D.v[i] = V[i]; }   /* on the car, its speed */
     for (i = 0; i < 3; i++) vel[i] = D.pre_v[i] = D.v[i] * D.scale;
 
     D.log_t += dt;
@@ -617,7 +653,7 @@ static void __cdecl drone_post(unsigned cam)
     float *vel = (float *)(size_t)(cam + 0xD8);
     float dv[3], hit;
     int i;
-    if (!drone_on || !D.active || D.cam != cam) return;
+    if (!drone_on || !D.active || D.cam != cam || D.glued) return;   /* onboard: no bounce, no crash */
     for (i = 0; i < 3; i++) dv[i] = (vel[i] - D.pre_v[i]) / D.scale;   /* what the level took off, real units */
     hit = sqrtf(dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]);
     if (hit < 0.01f) return;

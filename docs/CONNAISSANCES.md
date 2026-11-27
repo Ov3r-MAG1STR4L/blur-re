@@ -286,6 +286,10 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     poursuite, poursuite basse, côté, devant, orbite, survol, spectateur, embarquée (pare-chocs, regarde où va la
     voiture, rappel x4), spirale (orbite dont rayon et hauteur respirent), duel (cadre la voiture et sa rivale la
     plus proche à < 150 m). `musicctl` : ç / à (morceau suivant) ignorées en mode photo.
+  - Embarquée : « du mal à arriver sur la position du véhicule » (physique de vol en retard). Elle est maintenant
+    fixée sur la voiture : point calculé dans le repère de la voiture (AY +0xD8 haut, AZ +0xE4 avant, droite
+    refaite par haut x avant), position et vitesse de la voiture écrites à chaque pas, pas de rebond ni de crash,
+    caméra dans les axes de la voiture (pentes, roulis), 3,4° vers le bas.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**
