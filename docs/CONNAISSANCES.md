@@ -284,8 +284,12 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     ses deux bouts sont à 8 m / 1 m de la boucle : rattaché à la boucle (`SUB_BRANCH_M` 15 m ; River `avoidone`
     23 m et Sausalito 2 `EdgeRoute` 37 m restent retirés). Inversion vérifiée hors jeu.
   - Speedway (Oval 2 R) : un chemin possible pas pris, les IA tentent un chemin impossible ; The Money Run
-    (Downtown 1 R) : un chemin secondaire pas utilisé. Chemins à identifier avec l'utilisateur (cartes
-    `captures/reverse_ia/`).
+    (Downtown 1 R) : un chemin secondaire pas utilisé. Identifiés sur les cartes (`captures/reverse_ia/`) :
+    Speedway `AltTwo` = saut infranchissable à l'envers (retiré, `ROUTE_DROP`) ; Speedway `AltOne` et Money Run
+    `AltRoute` jamais pris : leurs jonctions ont la règle 9 fermée au départ (source `AI_Amax.cpp` : règle 9 =
+    état (1 ouvert / 0 fermé), nombre de voitures, durée de remise à zéro ; l'évaluation n'est pas dans la
+    source). À l'envers elles ne s'ouvrent pas ; règle retirée (drapeaux 0x40, `OPEN_JUNCTIONS`) : toujours
+    ouvertes, comme les jonctions sans règle (prises, ex. City Breach).
   - New York : Brooklyn Tour (Dumbo 3) se joue à l'envers **sans rien ajouter** (sa rampe n'est pas utile),
     Manhattan View (Dumbo 2) non. Pack LAN : `USA_NY_Dumbo_3R` sans objet (`LAN_NO_OBJECTS`, raccourcis rendus),
     `USA_NY_Dumbo2R` retirée (`LAN_EXCLUDE`).

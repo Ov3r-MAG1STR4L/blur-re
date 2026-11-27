@@ -162,7 +162,12 @@ KEEP_BRANCHES = {"JPN_Tokyo_Shutoko_2", "JPN_Tokyo_Shutoko_4"}
 # 2026-11-27 (player: AI on every reachable path, mind jumps and barriers): the other routes get branches=True
 # (load_aid). Barriers near shortcuts are roadside rails (both ways); the only one-way shortcut is LA River's jump.
 JUMPS = {"Altjump", "Junctionjump"}
-SUB_BRANCH_M = 15.0      # a sub-branch whose two ends are this close to the main loop is joined to the loop
+SUB_BRANCH_M = 15.0
+# player's tests 2026-11-27, per original .aid: shortcuts to drop (Speedway R: AltTwo has a jump the reverse cannot
+# take) and junctions to open for good (rule 9 "closed, opens after N cars for T s" never opened reversed: Speedway R
+# AltOne, The Money Run R AltRoute were never taken; junctions without a rule are)
+ROUTE_DROP = {"spa_barcelona_oval_2.aid": {"AltTwo", "JunctionTwo"}}
+OPEN_JUNCTIONS = {"spa_barcelona_oval_2.aid": {"JunctionOne"}, "usa_la_downtown_1.aid": {"JunctionSide"}}      # a sub-branch whose two ends are this close to the main loop is joined to the loop
 # LAN pack (player's tests 2026-11-27): Brooklyn Tour reverses with nothing added (its ramp is not needed),
 # Manhattan View does not
 LAN_EXCLUDE = {"USA_NY_Dumbo2R"}
@@ -218,7 +223,12 @@ def load_aid(path, drop=(), main_only=False, branches=False):
                 bc = aidreverse._centres(secs[j["to"]]["nodes"])
                 if all(min(math.dist(p, q) for q in main_c) < SUB_BRANCH_M for p in (bc[0], bc[-1])):
                     j["from"] = main_name
-        drop = set(drop) | JUMPS | {j["name"] for j in d["junctions"] if j["from"] != main_name}
+        aid_name = os.path.basename(path).lower()
+        for j in d["junctions"]:
+            if j["name"] in OPEN_JUNCTIONS.get(aid_name, ()):
+                j["flags"] &= ~0x80
+                j["rule"] = None
+        drop = set(drop) | JUMPS | ROUTE_DROP.get(aid_name, set()) | {j["name"] for j in d["junctions"] if j["from"] != main_name}
         reach = {j["to"] for j in d["junctions"] if j["name"] not in drop}
         drop.update(s["name"] for s in d["sections"]
                     if s["name"] != main_name and not s["type"] & 0x3E and s["name"] not in reach)
