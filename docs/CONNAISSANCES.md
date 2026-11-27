@@ -1318,6 +1318,19 @@ Releases : 2.6.0 (16/11), 2.6.1 (17/11), 2.6.2 (18/11), 2.7.0 (19/11), 2.7.1 (21
     **Posé chez nous le 2026-11-23** dans `Jeux_WII\Blur_test_hud\Blur REBORN.exe` (sha256 d'origine `3dad11a7…`,
     les 7 zones avaient bien les anciens octets ; sauvegarde `Blur REBORN.exe.avant_aimods`) avec
     `ai_mods_patch.py` (octets lus dans `vendor/GameTweaks.cs`, `check` / `on` / `off`). **Pas encore essayé en jeu.**
+    - **Version DLL pour le pack LAN (2026-11-28, construite, pas testée en jeu)** : `natif/aimods/aimods.dll`
+      applique en mémoire les 2 premières zones (appel VA 0xBFA102 → code de réglage VA 0xDF3B20) après vérification
+      des octets ; le `Blur.exe` d'AMAX 1.2 a les mêmes octets aux 7 zones. Numéros des mods du jeu vendu (table
+      valeur → nom vers 0x10F92xx, différente de l'énumération de la source) : 0 IronFist, 1 JumpTheGun, 2 FrontRunner,
+      3 Drifter, 4 TitaniumArmour, 5 ShowyFlourish, 6 StableFrame, 7 BatteringRam, 8 DecoyDrop, 9 RoadSweeper (Magnetic
+      Field), 10 Scrambler, 11 SplashDamage, 12 ShieldingEfficiency, 13 SafetyNet (Adaptive Shielding), 14
+      ShieldedBoosters (Safety Net), 15 ShieldedBay, 16 ECM, 17 VampiricWreck, 18 Bribe, 19 FanFavourite, 20
+      LaserSight, 21 SilentRunning, 22 LastGasp, 23 Mastermine ; **AdvancedRadar n'existe plus dans le jeu vendu**.
+      Choix de l'utilisateur : emplacement 1 {0 1 2 4 6 7}, 2 {8..15}, 3 {16 17 18 21 22 23} (Drifter écarté : les
+      IA ne dérapent pas). Emplacement 1 : la constante de Md (Front Runner) et son bloc Drifter mort (31 octets)
+      remplacés par une lecture de table (VA 0xDF3BE8). Tables par numéro d'IA, tirage fixe. Test
+      `test_aimods.c` (octets du vrai exe placés à leurs adresses) : 7 vérifications OK. Dans le pack avec la licence
+      MIT de Md (`LICENSE_aimods.txt`), crédit dans le LISEZMOI.
 - **Limite des 20 voitures : pourquoi elle tient (code source, 2026-11-23, Fort)**. 20 est une constante de
   compilation, pas une donnée : `RaceLogic::MAX_VEHICLES` = 20 (`RLDefinitions.h`, 31 fichiers), `MAX_RACELOGIC_VEHICLES`,
   `MAX_LEVELSTATE_CARS`, `MAX_LEVELRESULT_CARS`, `MAX_NUMBER_AUDIO_CARS`, `PickupPositionActor::MAX_VEHICLES` = 20,

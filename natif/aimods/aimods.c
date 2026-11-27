@@ -1,0 +1,111 @@
+/* aimods.dll - AI racers get mods in custom races with Mods on (LAN pack, 2026-11-28). Loaded from amax\dlls.
+
+   Based on Md's "AI with mods" patch (Blur Map Builder, csharp/src/Bmb.Core/GameTweaks.cs, MIT, Copyright (c) 2026
+   MDPRO; see LICENSE_aimods.txt). Md patches Blur REBORN.exe on disk; this DLL applies the same bytes in memory at
+   load, after checking the original ones (AMAX's Blur.exe 1.2 has them too, checked 2026-11-28), so Blur.exe stays
+   untouched on disk and removing the DLL removes the change.
+   - VA 0xBFA102: the AI setup's call to OfflineValues (e8 49 2d fc ff) -> the setup code below.
+   - VA 0xDF3B20 (int3 gap, 224 bytes): calls OfflineValues, counts, then for an AI in a race with Mods on gives it
+     slot 1 / 2 / 3 mods read from three 20-byte tables (one byte per AI number, so every PC in the race gives each
+     AI the same mods) through the game's own loadout calls. Md's slot 1 was a constant (Front Runner) followed by a
+     Drifter block that never runs (its test compares the AI number with 0); here those 31 bytes read a slot 1 table.
+   Mod numbers (the shipped exe's MultiplayerAbilityType table, 0x10F92xx): 0 IronFist, 1 JumpTheGun, 2 FrontRunner,
+   3 Drifter, 4 TitaniumArmour, 5 ShowyFlourish, 6 StableFrame, 7 BatteringRam, 8 DecoyDrop, 9 RoadSweeper (Magnetic
+   Field), 10 Scrambler, 11 SplashDamage, 12 ShieldingEfficiency, 13 SafetyNet (Adaptive Shielding), 14
+   ShieldedBoosters (Safety Net), 15 ShieldedBay, 16 ECM, 17 VampiricWreck, 18 Bribe, 19 FanFavourite, 20 LaserSight,
+   21 SilentRunning, 22 LastGasp, 23 Mastermine. The player's picks (2026-11-28): slot 1 {0 1 2 4 6 7}, slot 2
+   {8..15}, slot 3 {16 17 18 21 22 23}; tables shuffled with a fixed seed, each mod about as often. Log: aimods.log. */
+#include <windows.h>
+#include <stdio.h>
+#include <string.h>
+#include <share.h>
+
+#define CALL_SITE 0xBFA102u
+#define SETUP     0xDF3B20u
+#define SETUP_LEN 224
+
+static const unsigned char CALL_OLD[5] = {0xE8, 0x49, 0x2D, 0xFC, 0xFF};
+static const unsigned char CALL_NEW[5] = {0xE8, 0x19, 0x9A, 0x1F, 0x00};   /* call 0xDF3B20 */
+
+/* Md's setup code (GameTweaks.cs AiModPatches[1] "New"), tables at +0xA0 (slot 2) and +0xB4 (slot 3) */
+static const char SETUP_HEX[] =
+    "51e82a93dcff59ff05009f250189d82b442418750ac705089f2501000000008b542414837a2801756e803d05e92301017565"
+    "ff05049f250183f8137605b81300000083ec0cc704240200000083f8007313c70424030000000fab1d089f2501e8dcb2ffff"
+    "0fb690c03bdf00895424040fb690d43bdf008954240889e283e9385152e85a7a63ff89c1e8137b63ff89c1e87c25dcff83c4"
+    "0cc3cccccccccccccccc0b080c0c0c0b0b0c0c0c080c0c0c080c080b0b0c1515171517151017101715171717171710101015"
+    "cccccccccccccccccccccccccccccccccccccccccccccccc";
+
+static const unsigned char SLOT1[20] = {2, 1, 7, 6, 0, 4, 6, 1, 7, 0, 2, 4, 7, 2, 6, 1, 4, 0, 1, 4};
+static const unsigned char SLOT2[20] = {8, 9, 10, 12, 14, 15, 13, 11, 12, 11, 13, 9, 15, 8, 14, 10, 15, 10, 13, 12};
+static const unsigned char SLOT3[20] = {16, 21, 18, 22, 17, 23, 23, 22, 16, 17, 18, 21, 23, 18, 21, 22, 16, 17, 17, 21};
+
+static FILE *logfile;
+static void say(const char *fmt, ...)
+{
+    va_list a;
+    if (!logfile) return;
+    va_start(a, fmt);
+    vfprintf(logfile, fmt, a);
+    va_end(a);
+    fputc('\n', logfile);
+    fflush(logfile);
+}
+
+static int hexval(char c) { return c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10; }
+
+static void build_setup(unsigned char *out)
+{
+    /* slot 1: +0x45..+0x63 (mov [esp],2 / dead Drifter block, 31 bytes) -> movzx edx,[eax+0xDF3BE8] / mov [esp],edx */
+    static const unsigned char SLOT1_CODE[10] = {0x0F, 0xB6, 0x90, 0xE8, 0x3B, 0xDF, 0x00, 0x89, 0x14, 0x24};
+    int i;
+    for (i = 0; i < SETUP_LEN; i++) out[i] = (unsigned char)(hexval(SETUP_HEX[2 * i]) * 16 + hexval(SETUP_HEX[2 * i + 1]));
+    memcpy(out + 0x45, SLOT1_CODE, sizeof SLOT1_CODE);
+    memset(out + 0x45 + sizeof SLOT1_CODE, 0x90, 31 - sizeof SLOT1_CODE);
+    memcpy(out + 0xA0, SLOT2, 20);
+    memcpy(out + 0xB4, SLOT3, 20);
+    memcpy(out + 0xC8, SLOT1, 20);           /* VA 0xDF3BE8, in the trailing int3 bytes */
+}
+
+static int write_code(unsigned addr, const unsigned char *bytes, int len)
+{
+    DWORD old;
+    if (!VirtualProtect((void *)(size_t)addr, len, PAGE_EXECUTE_READWRITE, &old)) return 0;
+    memcpy((void *)(size_t)addr, bytes, len);
+    VirtualProtect((void *)(size_t)addr, len, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), (void *)(size_t)addr, len);
+    return 1;
+}
+
+static void patch(void)
+{
+    unsigned char setup[SETUP_LEN];
+    const unsigned char *gap = (const unsigned char *)(size_t)SETUP;
+    int i;
+    if (IsBadReadPtr((void *)(size_t)CALL_SITE, 5) || IsBadReadPtr(gap, SETUP_LEN)) { say("addresses not readable: NOT patched"); return; }
+    if (!memcmp((void *)(size_t)CALL_SITE, CALL_NEW, 5)) { say("already patched (Blur.exe patched on disk?): left as it is"); return; }
+    if (memcmp((void *)(size_t)CALL_SITE, CALL_OLD, 5)) { say("call site 0x%X not the expected bytes (other Blur.exe?): NOT patched", CALL_SITE); return; }
+    for (i = 0; i < SETUP_LEN; i++)
+        if (gap[i] != 0xCC) { say("gap 0x%X not free (byte %d = %02X): NOT patched", SETUP, i, gap[i]); return; }
+    build_setup(setup);
+    if (!write_code(SETUP, setup, SETUP_LEN) || !write_code(CALL_SITE, CALL_NEW, 5)) { say("VirtualProtect failed: NOT patched"); return; }
+    say("AI mods on (custom races with Mods on): slot 1 / 2 / 3 tables written, call 0x%X redirected", CALL_SITE);
+    say("counters (VA): 0x1259F00 AI set up, 0x1259F04 AI given mods");
+}
+
+BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r)
+{
+    (void)r;
+    if (reason == DLL_PROCESS_ATTACH) {
+        char path[MAX_PATH], *slash;
+        SYSTEMTIME st;
+        DisableThreadLibraryCalls(h);
+        GetModuleFileNameA(h, path, sizeof path);
+        slash = strrchr(path, '\\');
+        if (slash) strcpy_s(slash + 1, sizeof path - (slash + 1 - path), "aimods.log");
+        logfile = _fsopen(path, "a", _SH_DENYNO);
+        GetLocalTime(&st);
+        say("==== %04d-%02d-%02d %02d:%02d:%02d aimods loaded", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+        patch();
+    }
+    return TRUE;
+}
