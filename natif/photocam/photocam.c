@@ -16,13 +16,21 @@
       Hook A (0x4119F2, call UpdatePhantom, after the last velocity write): drone physics (thrust along the body up axis, gravity, drag,
       acro rates), velocity / orientation / fov written. Hook B (0x411A13, after ProcessContacts): the velocity the
       level left us is read back (bounce, crash). Mode 2: left stick = throttle (up / down) and yaw, right stick =
-      pitch and roll; keyboard + mouse: the game's photo keys and mouse. Untested signs are settings (Sign*). */
+      pitch and roll; keyboard + mouse: the game's photo keys and mouse. Untested signs are settings (Sign*).
+   Quaternion convention (TimeStep 0x4117E5..0x4119B4 transcribed by hand, 2026-11-27): the game builds the standard
+   Hamilton matrix R(q) of the stored quaternion and moves by R^T * input, so a local vector v goes to the world as
+   conj(q) v q. The drone keeps its body in the usual convention (v -> b v b*, x right, y up, z forward) and
+   exchanges conj(b) with the game. Before that fix (first flights), thrust and view disagreed once tilted.
+   Controls read by the DLL itself (2026-11-27): keyboard Z / S pitch, Q / D roll, A / E yaw, Space / Shift
+   throttle up / down (none = hover), mouse x (the game's photo look input) = yaw; pad (XInput, Mode 2): left stick
+   throttle + yaw, right stick pitch + roll. */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
 #include <share.h>
+#include <xinput.h>
 
 #define FLOAT_VTABLE 0xE83B68u
 #define BOOL_VTABLE  0xE83B80u   /* Debug::Bool: +0x24 value byte (constructor 0x4F69B0) */
@@ -164,6 +172,25 @@ static LARGE_INTEGER freq;
 
 static float clampf(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 
+typedef DWORD (WINAPI *XInputGetStateFn)(DWORD, XINPUT_STATE *);
+static XInputGetStateFn xinput_get;
+static void load_xinput(void)
+{
+    static const char *names[] = {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"};
+    int i;
+    for (i = 0; i < 3 && !xinput_get; i++) {
+        HMODULE m = LoadLibraryA(names[i]);
+        if (m) xinput_get = (XInputGetStateFn)GetProcAddress(m, "XInputGetState");
+    }
+}
+static float stick(SHORT v)   /* -1..1 with a dead zone */
+{
+    float f = v / 32767.f, dz = 0.12f;
+    if (f > -dz && f < dz) return 0.f;
+    return clampf((f - (f > 0.f ? dz : -dz)) / (1.f - dz), -1.f, 1.f);
+}
+static int key(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+
 static void __cdecl drone_pre(unsigned cam, float period)
 {
     float *pos = (float *)(size_t)(cam + 0x2C), *orient = (float *)(size_t)(cam + 0x38);
@@ -182,7 +209,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
     if (!D.active || D.cam != cam || (now.QuadPart - D.last.QuadPart) > freq.QuadPart / 2) {
         D.active = 1;
         D.cam = cam;
-        D.body.x = orient[0]; D.body.y = orient[1]; D.body.z = orient[2]; D.body.w = orient[3];
+        D.body.x = -orient[0]; D.body.y = -orient[1]; D.body.z = -orient[2]; D.body.w = orient[3];   /* conj */
         D.body = qnorm(D.body);
         D.v[0] = D.v[1] = D.v[2] = 0.f;
         D.crash_left = 0.f;
@@ -200,21 +227,39 @@ static void __cdecl drone_pre(unsigned cam, float period)
     dt = clampf(D.dt_avg, 0.002f, 0.05f);
     D.scale = clampf(dt / period, 0.1f, 4.f);
 
-    /* inputs (pad: left stick x / y = in[0] / in[2], right stick = in[3] / in[4]; keyboard + mouse through the same) */
-    thr = clampf(in[2] * set("SignThrottle") + in[7], -1.f, 1.f);
-    yaw = in[0] * set("SignYaw");
-    roll = in[3] * set("SignRoll");
-    pitch = in[4] * set("SignPitch");
+    /* inputs: keyboard (DLL, Blur in front), mouse x (the game's look input), pad (XInput, Mode 2) */
+    {
+        DWORD pid = 0;
+        XINPUT_STATE xs;
+        GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+        thr = yaw = roll = pitch = 0.f;
+        if (pid == GetCurrentProcessId()) {
+            thr = (float)(key(VK_SPACE) - key(VK_SHIFT));
+            pitch = (float)(key('Z') - key('S'));
+            roll = (float)(key('D') - key('Q'));
+            yaw = (float)(key('E') - key('A')) + clampf(in[3], -1.f, 1.f);
+        }
+        if (xinput_get && xinput_get(0, &xs) == ERROR_SUCCESS) {
+            thr += stick(xs.Gamepad.sThumbLY);
+            yaw += stick(xs.Gamepad.sThumbLX);
+            roll += stick(xs.Gamepad.sThumbRX);
+            pitch += stick(xs.Gamepad.sThumbRY);
+        }
+        thr = clampf(thr, -1.f, 1.f) * set("SignThrottle");
+        yaw = clampf(yaw, -1.f, 1.f) * set("SignYaw");
+        roll = clampf(roll, -1.f, 1.f) * set("SignRoll");
+        pitch = clampf(pitch, -1.f, 1.f) * set("SignPitch");
+    }
     {   /* all-or-nothing keys and mouse: first-order smoothing */
         float k = clampf(dt / (set("Smooth") > 0.001f ? set("Smooth") : 0.001f), 0.f, 1.f);
         D.s_thr += (thr - D.s_thr) * k;
         D.s_yaw += (yaw - D.s_yaw) * k;
-        D.s_pitch += (clampf(pitch, -3.f, 3.f) - D.s_pitch) * k;
-        D.s_roll += (clampf(roll, -3.f, 3.f) - D.s_roll) * k;
+        D.s_pitch += (pitch - D.s_pitch) * k;
+        D.s_roll += (roll - D.s_roll) * k;
         thr = D.s_thr; yaw = D.s_yaw; pitch = D.s_pitch; roll = D.s_roll;
     }
     for (i = 0; i < 5; i++) {
-        float a = fabsf(i == 0 ? in[0] : i == 1 ? in[2] : i == 2 ? in[3] : i == 3 ? in[4] : in[7]);
+        float a = fabsf(i == 0 ? yaw : i == 1 ? thr : i == 2 ? roll : i == 3 ? pitch : in[3]);
         if (a > D.in_max[i]) D.in_max[i] = a;
     }
 
@@ -253,15 +298,15 @@ static void __cdecl drone_pre(unsigned cam, float period)
     /* camera = body tilted up, wide angle; velocity in game-step units (the game integrates with its own period) */
     tilt = set("CamTilt") * set("SignTilt") * 0.0174533f;
     cq = qnorm(qmul(D.body, qaxis(1.f, 0.f, 0.f, -tilt)));
-    orient[0] = orient2[0] = cq.x; orient[1] = orient2[1] = cq.y;
-    orient[2] = orient2[2] = cq.z; orient[3] = orient2[3] = cq.w;
+    orient[0] = orient2[0] = -cq.x; orient[1] = orient2[1] = -cq.y;   /* the game's convention: conj */
+    orient[2] = orient2[2] = -cq.z; orient[3] = orient2[3] = cq.w;
     *fov = set("DroneFov") * 0.0174533f;
     for (i = 0; i < 3; i++) vel[i] = D.pre_v[i] = D.v[i] * D.scale;
 
     D.log_t += dt;
     if (D.log_t > 2.f) {
         float sp = sqrtf(D.v[0] * D.v[0] + D.v[1] * D.v[1] + D.v[2] * D.v[2]);
-        say("drone %.0f km/h  y %.1f  thr %.2f  dt %.4f  max inputs lx %.2f ly %.2f rx %.2f ry %.2f up %.2f",
+        say("drone %.0f km/h  y %.1f  thr %.2f  dt %.4f  max yaw %.2f thr %.2f roll %.2f pitch %.2f mouse %.2f",
             sp * 3.6f, pos[1], thr, dt, D.in_max[0], D.in_max[1], D.in_max[2], D.in_max[3], D.in_max[4]);
         D.log_t = 0.f;
         for (i = 0; i < 5; i++) D.in_max[i] = 0.f;
@@ -443,6 +488,8 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r)
         say("==== %04d-%02d-%02d %02d:%02d:%02d photocam loaded", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
         QueryPerformanceFrequency(&freq);
         load_config();
+        load_xinput();
+        say("pad: %s", xinput_get ? "XInput found" : "no XInput");
         drone_on = set("Drone") != 0.f;
         acro = set("Acro") != 0.f;
         t = CreateThread(NULL, 0, worker, NULL, 0, NULL);

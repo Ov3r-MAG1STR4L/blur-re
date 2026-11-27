@@ -247,6 +247,13 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     pointes à 238 km/h, pas réel 1/120 s (60 i/s, 2 pas par image). Ajouts : lissage des commandes (`Smooth`),
     mode stabilisé par défaut (`Acro=0` : inclinaison demandée jusqu'à `MaxAngle`, retour à plat, cap tenu à part),
     F7 = angle / acro, `CrashSpeed` 20 m/s, rotations acro 300 / 350 / 180 °/s. À réessayer.
+  - **Convention du quaternion de caméra (Fort, 0x4117E5..0x4119B4 transcrit à la main)** : le jeu construit la
+    matrice standard R(q) (Hamilton, x y z w) puis déplace par Rᵀ · commande : un vecteur local v va au monde par
+    conj(q) v q (axes locaux : x droite, y haut, z avant, d'après les commandes de la caméra photo). La 1re version
+    du drone utilisait q v q* : poussée et vue divergeaient dès l'inclinaison (« comme dans une sphère »,
+    utilisateur). Corrigé : le drone échange conj(corps) avec le jeu.
+  - Commandes lues par la DLL : clavier Z / S tangage, Q / D roulis, A / E lacet, Espace / Maj gaz (rien =
+    stationnaire), souris x (entrée de visée photo du jeu) = lacet ; manette XInput Mode 2.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**
