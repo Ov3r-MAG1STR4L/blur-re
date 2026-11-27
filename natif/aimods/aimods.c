@@ -14,7 +14,11 @@
    Field), 10 Scrambler, 11 SplashDamage, 12 ShieldingEfficiency, 13 SafetyNet (Adaptive Shielding), 14
    ShieldedBoosters (Safety Net), 15 ShieldedBay, 16 ECM, 17 VampiricWreck, 18 Bribe, 19 FanFavourite, 20 LaserSight,
    21 SilentRunning, 22 LastGasp, 23 Mastermine. The player's picks (2026-11-28): slot 1 {0 1 2 4 6 7}, slot 2
-   {8..15}, slot 3 {16 17 18 21 22 23}; tables shuffled with a fixed seed, each mod about as often. Log: aimods.log. */
+   {8..15}, slot 3 {16 17 18 21 22 23}; tables shuffled with a fixed seed, each mod about as often. Log: aimods.log.
+   Also: an AI far from every human erases its held power-up now and then (VLC_Pickups_AI::DropPickups, gated by the
+   dev variable Perks.AI.DropWhenOutOfRangeOfHuman, Debug::Bool 0x112C60C, true, read once at 0x47116F): erased, not
+   dropped on the track, so no Decoy. Set to false (player 2026-11-28): AI keep their power-ups, use them or drop them
+   on the track (EvaluatePickupChange: full health with a repair, a mine...), where Decoy Drop turns them into decoys. */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -49,6 +53,28 @@ static void say(const char *fmt, ...)
     va_end(a);
     fputc('\n', logfile);
     fflush(logfile);
+}
+
+#define BOOL_VTABLE 0xE83B80u
+#define DROP_VAR    0x112C60Cu
+
+static DWORD WINAPI keep_pickups(LPVOID p)   /* wait for the game's static constructors, then the variable to false */
+{
+    const unsigned *o = (const unsigned *)(size_t)DROP_VAR;
+    int tries;
+    (void)p;
+    for (tries = 0; tries < 600; tries++) {
+        if (!IsBadReadPtr(o, 0x28) && o[0] == BOOL_VTABLE && !IsBadReadPtr((void *)(size_t)o[3], 1)
+            && !strcmp((const char *)(size_t)o[3], "Perks.AI.DropWhenOutOfRangeOfHuman")) {
+            unsigned char *v = (unsigned char *)(size_t)(DROP_VAR + 0x24);
+            say("Perks.AI.DropWhenOutOfRangeOfHuman %d -> 0 (AI no longer erase their power-ups)", *v);
+            *v = 0;
+            return 0;
+        }
+        Sleep(100);
+    }
+    say("Perks.AI.DropWhenOutOfRangeOfHuman not found: AI still erase power-ups far from humans");
+    return 0;
 }
 
 static int hexval(char c) { return c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10; }
@@ -106,6 +132,10 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r)
         GetLocalTime(&st);
         say("==== %04d-%02d-%02d %02d:%02d:%02d aimods loaded", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
         patch();
+        {
+            HANDLE t = CreateThread(NULL, 0, keep_pickups, NULL, 0, NULL);
+            if (t) CloseHandle(t);
+        }
     }
     return TRUE;
 }

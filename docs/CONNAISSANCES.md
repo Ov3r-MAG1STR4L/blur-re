@@ -1331,6 +1331,14 @@ Releases : 2.6.0 (16/11), 2.6.1 (17/11), 2.6.2 (18/11), 2.7.0 (19/11), 2.7.1 (21
       remplacés par une lecture de table (VA 0xDF3BE8). Tables par numéro d'IA, tirage fixe. Test
       `test_aimods.c` (octets du vrai exe placés à leurs adresses) : 7 vérifications OK. Dans le pack avec la licence
       MIT de Md (`LICENSE_aimods.txt`), crédit dans le LISEZMOI.
+    - **Largage des bonus par l'IA (source `VLC_Pickups_AI.cpp`, Fort)** : `EvaluatePickupChange`, emplacements
+      pleins et un bonus sous les roues : lâche (sur la piste) une réparation si vie pleine, prend une réparation
+      si blessée, prend un bonus préféré, pose sa mine. `DropPickups` : loin de tout humain, efface (sans le
+      lâcher) son bonus à intervalle aléatoire (sauf un Shock à portée d'un humain), si
+      `Perks.AI.DropWhenOutOfRangeOfHuman` (Debug::Bool 0x112C60C, vrai, constructeur 0x4F69E0 avec `Persist`, lu en
+      0x47116F). Rien ne fait jeter un Shock « inutile » au 1er : l'IA le tire. Demande de l'utilisateur (Decoy
+      Drop : que rien ne disparaisse) : `aimods.dll` met cette variable à faux au lancement (fil qui attend la
+      construction, vtable + nom vérifiés). Pas testé en jeu.
 - **Limite des 20 voitures : pourquoi elle tient (code source, 2026-11-23, Fort)**. 20 est une constante de
   compilation, pas une donnée : `RaceLogic::MAX_VEHICLES` = 20 (`RLDefinitions.h`, 31 fichiers), `MAX_RACELOGIC_VEHICLES`,
   `MAX_LEVELSTATE_CARS`, `MAX_LEVELRESULT_CARS`, `MAX_NUMBER_AUDIO_CARS`, `PickupPositionActor::MAX_VEHICLES` = 20,
