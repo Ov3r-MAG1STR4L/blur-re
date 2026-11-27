@@ -56,6 +56,8 @@ CrashTime=1.5
 # the per-mode values are kept in photocam_modes.txt
 TargetKey=84
 AutoKey=89
+Transition=0.8
+# seconds: camera, zoom and position glide when the mode, the car or manual / follow changes
 AutoThrust=5
 # autopilot thrust to weight (5 g: keeps up with a car flat out)
 AutoDrag=0.1

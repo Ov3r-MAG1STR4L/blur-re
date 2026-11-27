@@ -290,6 +290,10 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     fixée sur la voiture : point calculé dans le repère de la voiture (AY +0xD8 haut, AZ +0xE4 avant, droite
     refaite par haut x avant), position et vitesse de la voiture écrites à chaque pas, pas de rebond ni de crash,
     caméra dans les axes de la voiture (pentes, roulis), 3,4° vers le bas.
+  - Confirmé en jeu (embarquée). Retour : chaque changement de mode « téléporte » la caméra (visée et zoom
+    différents). Transitions (`Transition`, 0,8 s) : à un changement de mode, de voiture ou manuel ↔ suivi, la
+    caméra (orientation), le zoom et la place de l'embarquée glissent depuis la dernière image vers les nouveaux
+    (part 2·dt / temps restant : départ vif, arrivée douce).
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**

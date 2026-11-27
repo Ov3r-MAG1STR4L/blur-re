@@ -74,6 +74,7 @@ static Set sets[] = {
     {"CrashTime", 1.5f},          /* s without thrust after a crash */
     /* follow modes: Y on / off, keys 1..9, 0 = mode, T = next car (0 = the player's); per-mode values: table below */
     {"TargetKey", 84.f}, {"AutoKey", 89.f},
+    {"Transition", 0.8f},                                     /* s: camera, zoom and onboard position glide between modes */
     {"AutoThrust", 5.f}, {"AutoDrag", 0.1f},                /* autopilot: thrust to weight, drag (fast cars) */
     {"AutoKp", 1.5f}, {"AutoKv", 4.f},                       /* position / velocity gains, 1/s */
     {"AutoMaxTilt", 70.f}, {"AutoLevel", 10.f},               /* deg, 1/s */
@@ -271,6 +272,9 @@ static struct {
     float hold[3];        /* watch: the spot the drone keeps */
     int glued;            /* onboard: camera written on the car, no flight physics */
     float glue_pos[3], car_r[3], car_u[3], car_f[3];
+    float trans_left;     /* s left in a mode / car / manual change: camera, zoom and onboard spot glide */
+    Quat cam_out;         /* camera written last step (body convention) */
+    float fov_out;        /* deg */
     int last_mode, last_target;
 } D;
 static LARGE_INTEGER freq;
@@ -425,6 +429,9 @@ static void __cdecl drone_pre(unsigned cam, float period)
         D.s_thr = D.s_yaw = D.s_pitch = D.s_roll = 0.f;
         D.was_acro = -1;
         D.last_mode = -1;
+        D.cam_out = D.body;
+        D.fov_out = *fov / 0.0174533f;
+        D.trans_left = 0.f;
         say("drone on at %.1f %.1f %.1f", pos[0], pos[1], pos[2]);
     } else {
         /* steps come in pairs per frame (TickCount 2): the mean gap between calls is the real step */
@@ -482,6 +489,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
     if (mode != D.last_mode || target != D.last_target) {
         say("follow: %s, car %d%s", modes[mode].name, target, target == 0 ? " (player)" : "");
         if (target != D.last_target) trail_reset();
+        if (D.last_mode >= 0) D.trans_left = set("Transition");
         if ((mode == M_ORBIT || mode == M_SPIRAL) && vehicle(target, P, V, F)) D.orbit = atan2f(pos[0] - P[0], pos[2] - P[2]);
         for (i = 0; i < 3; i++) D.hold[i] = pos[i];
         D.last_mode = mode;
@@ -632,10 +640,24 @@ static void __cdecl drone_pre(unsigned cam, float period)
         tilt = set(acro ? "CamTilt" : "CamTiltAngle") * set("SignTilt") * 0.0174533f;
         cq = qnorm(qmul(D.body, qaxis(1.f, 0.f, 0.f, -tilt)));
     }
+    {   /* transition: from the camera / zoom of the last step towards the new ones, reached when it ends */
+        float fv = autop ? modes[mode].fov : set("DroneFov");
+        if (D.trans_left > 0.f) {
+            float k = clampf(2.f * dt / D.trans_left, 0.f, 1.f);   /* twice the linear share: fast start, soft end */
+            cq = qease(D.cam_out, cq, k);
+            fv = D.fov_out + (fv - D.fov_out) * k;
+            D.trans_left -= dt;
+        }
+        D.cam_out = cq;
+        D.fov_out = fv;
+        *fov = fv * 0.0174533f;
+    }
     orient[0] = orient2[0] = -cq.x; orient[1] = orient2[1] = -cq.y;   /* the game's convention: conj */
     orient[2] = orient2[2] = -cq.z; orient[3] = orient2[3] = cq.w;
-    *fov = (autop ? modes[mode].fov : set("DroneFov")) * 0.0174533f;
-    if (D.glued) for (i = 0; i < 3; i++) { pos[i] = D.glue_pos[i]; D.v[i] = V[i]; }   /* on the car, its speed */
+    if (D.glued) {   /* on the car, its speed; arriving from another mode: glide to the spot */
+        float k = D.trans_left > 0.f ? clampf(dt / D.trans_left, 0.f, 1.f) : 1.f;
+        for (i = 0; i < 3; i++) { pos[i] += (D.glue_pos[i] - pos[i]) * k; D.v[i] = V[i]; }
+    }
     for (i = 0; i < 3; i++) vel[i] = D.pre_v[i] = D.v[i] * D.scale;
 
     D.log_t += dt;
