@@ -57,6 +57,8 @@ CrashTime=1.5
 TargetKey=84
 AutoKey=89
 Transition=0.8
+ResetKey=46
+# Delete: the current follow mode's live tuning back to default; Shift + Delete: every mode
 # seconds: camera, zoom and position glide when the mode, the car or manual / follow changes
 AutoThrust=5
 # autopilot thrust to weight (5 g: keeps up with a car flat out)

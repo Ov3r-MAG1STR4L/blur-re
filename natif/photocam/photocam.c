@@ -74,7 +74,8 @@ static Set sets[] = {
     {"CrashTime", 1.5f},          /* s without thrust after a crash */
     /* follow modes: Y on / off, keys 1..9, 0 = mode, T = next car (0 = the player's); per-mode values: table below */
     {"TargetKey", 84.f}, {"AutoKey", 89.f},
-    {"Transition", 0.8f},                                     /* s: camera, zoom and onboard position glide between modes */
+    {"Transition", 0.8f},
+    {"ResetKey", 46.f},                                       /* Delete: this mode's live tuning back to default; Shift: all */                                     /* s: camera, zoom and onboard position glide between modes */
     {"AutoThrust", 5.f}, {"AutoDrag", 0.1f},                /* autopilot: thrust to weight, drag (fast cars) */
     {"AutoKp", 1.5f}, {"AutoKv", 4.f},                       /* position / velocity gains, 1/s */
     {"AutoMaxTilt", 70.f}, {"AutoLevel", 10.f},               /* deg, 1/s */
@@ -183,7 +184,9 @@ static Mode modes[NMODES + 1] = {          /* dist / height / offset in m (orbit
     {"spiral", 14.f, 6.f, 45.f, 90.f},      /* 9: orbit whose height and radius breathe */
     {"duel", 14.f, 5.f, 0.f, 90.f},         /* 0: behind, framing the car and its nearest rival */
 };
+static Mode modes_default[NMODES + 1];   /* the table above, kept before photocam_modes.txt is read */
 static volatile int auto_on = 0, auto_mode = M_CHASE, target = 0;
+static volatile int reset_req = 0;      /* 1 = the current mode, 2 = every mode (set by the key thread) */
 static int modes_dirty;
 
 static void modes_save(void)
@@ -496,6 +499,18 @@ static void __cdecl drone_pre(unsigned cam, float period)
         D.last_target = target;
         D.was_acro = -1;                   /* back in manual: angle mode takes the heading again */
     }
+    if (reset_req) {   /* Delete / Shift + Delete: defaults back, saved; the camera glides to them */
+        int k, all = reset_req == 2;
+        for (k = 1; k <= NMODES; k++)
+            if (all || k == mode) {
+                modes[k].dist = modes_default[k].dist; modes[k].height = modes_default[k].height;
+                modes[k].side = modes_default[k].side; modes[k].fov = modes_default[k].fov;
+            }
+        reset_req = 0;
+        modes_save();
+        if (mode) D.trans_left = set("Transition");
+        say("tuning reset: %s", all ? "every mode" : modes[mode].name);
+    }
     if (mode) {   /* live tuning; saved once the keys are let go */
         Mode *m = &modes[mode];
         int spin = mode == M_ORBIT || mode == M_SPIRAL;
@@ -789,6 +804,7 @@ static DWORD WINAPI worker(LPVOID p)
     unsigned i, tries;
     int key = (int)set("DroneKey"), mkey = (int)set("ModeKey"), was_down = 0, was_mdown = 0;
     int tkey = (int)set("TargetKey"), akey = (int)set("AutoKey"), was_t = 0, was_a = 0, was_digit[10] = {0};
+    int rkey = (int)set("ResetKey"), was_r = 0;
     (void)p;
     for (tries = 0; tries < 600; tries++) {   /* up to 60 s: the exe's static constructors may not have run yet */
         for (i = 0; i < NVARS && built(&vars[i]); i++) ;
@@ -842,6 +858,11 @@ static DWORD WINAPI worker(LPVOID p)
                 if (d && !was_digit[k]) auto_mode = k == 0 ? 10 : k;
                 was_digit[k] = d;
             }
+            {
+                int rr = front && photo && (GetAsyncKeyState(rkey) & 0x8000);
+                if (rr && !was_r) reset_req = (GetAsyncKeyState(VK_SHIFT) & 0x8000) ? 2 : 1;
+                was_r = rr;
+            }
             was_t = t;
             was_a = a;
         }
@@ -867,6 +888,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r)
         say("==== %04d-%02d-%02d %02d:%02d:%02d photocam loaded", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
         QueryPerformanceFrequency(&freq);
         load_config();
+        memcpy(modes_default, modes, sizeof modes);
         modes_load();
         load_xinput();
         say("pad: %s", xinput_get ? "XInput found" : "no XInput");

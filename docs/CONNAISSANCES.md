@@ -294,6 +294,9 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     différents). Transitions (`Transition`, 0,8 s) : à un changement de mode, de voiture ou manuel ↔ suivi, la
     caméra (orientation), le zoom et la place de l'embarquée glissent depuis la dernière image vers les nouveaux
     (part 2·dt / temps restant : départ vif, arrivée douce).
+  - Suppr (`ResetKey`) = réglages en direct du suivi en cours remis aux valeurs d'origine (table du code, copiée
+    avant la lecture de `photocam_modes.txt`), Maj + Suppr = tous les suivis ; enregistré, transition. Retour
+    arrière évité : c'est « retour » (`MenuCancel`) dans les menus du jeu.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**
