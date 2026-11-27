@@ -211,7 +211,17 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     0x111BA78, `RangeRadius` 0x111BAB0, `CameraRadius` 0x111BB48 ; la caméra lit +0x24 (ex. 0x4103BE). **Fort.**
   - `natif/photocam/` : DLL autonome (`amax\dlls`, comme `b2gravity`) : attend que les objets soient construits
     (vtable + nom vérifiés, rien d'écrit sur un autre exe), puis écrit les valeurs de `photocam.txt`. Journal
-    `photocam.log`. Installée dans Blur_test le 2026-11-27, **à tester en jeu**.
+    `photocam.log`. **Confirmé en jeu (2026-11-27)** : la caméra photo va loin et haut (seuls les murs invisibles
+    du circuit l'arrêtent : `CameraRadius`, collision avec le décor).
+- **Caméras de debug** (code source `CameraSwitcher.cpp`, `UserControls.cpp`) : `Framework::g_DebugKeyCombos`
+  (`GameSys.Debug.KeyCombos`, faux en version finale ; `Debug::Bool` 0x11AA868, vtable 0xE83B80, octet +0x24,
+  lu en 0x40B623 / 0x40B677 / 0x49BDD8 / 0x850CA6). Vrai : manette Back + LB = FlyCamera on / off, Back + RB ou
+  **F9** = menu des caméras (Fly, Fixed, RelativeFly, Tv…), **F10** gel, **F11** menu debug ; FlyCamera au
+  clavier W/A/S/D + souris, Shift rapide, Ctrl lent, manette Y = image clé. `Camera2.CameraChoice` (Enum
+  0x111B378) = caméra choisie. `photocam.dll` met `DebugKeyCombos=1` (2026-11-27, **à tester en jeu**).
+- **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
+  `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
+  **À tester en jeu.**
 - **FlyCamera** dans l'exe : `Camera2.FlyCamera.*` (`AddKeyFrame`, `ClearKeyFrames`, `KeyFramePeriod`, `SmoothValue`,
   `GameSpeed`, `MoveSpeed`…) : caméra libre à images clés, piste pour une « caméra drone ». Activation : à chercher.
 - Plugin AMAX `laps` : met aussi `point_to_point = false` pour `JPN_MHaruna_1` (tours sur Haruna).

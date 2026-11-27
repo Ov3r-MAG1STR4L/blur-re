@@ -9,8 +9,8 @@
 local M = {
 	info = {
 		name = "PhotoSS",
-		description = "Photo mode in split screen and LAN races",
-		version = 0.2,
+		description = "Photo mode in split screen and LAN races, H hides the interface",
+		version = 0.3,
 	},
 }
 
@@ -28,7 +28,45 @@ local function unlock_photo()
 	end
 end
 
+-- H: hide / show the whole interface (race HUD, photo screen), as PhotoMode.lua itself does while it takes a photo
+-- (UISystem.Render(false)). Keys polled like musicctl (UIButtons.GetKeyInput, a held key keeps its value). Any
+-- screen change shows the interface again (a menu must never stay invisible).
+local HIDE_KEY = "CMN_H"
+local hidden, last_key, wrapped = false, "", false
+
+local function show_ui(on)
+	if UISystem and UISystem.Render then pcall(UISystem.Render, on) end
+	hidden = not on
+end
+
+local function tick()
+	if not (UIButtons and UIButtons.GetKeyInput) then return end
+	local ok, key = pcall(UIButtons.GetKeyInput)
+	key = ok and tostring(key or "") or ""
+	if key ~= last_key then
+		last_key = key
+		if key == HIDE_KEY then show_ui(hidden) end
+	end
+end
+
+local function wrap_frame()
+	if wrapped or type(FrameUpdate_Wrapper) ~= "function" then return end
+	wrapped = true
+	local org = FrameUpdate_Wrapper
+	FrameUpdate_Wrapper = function(...)
+		local r = org(...)
+		pcall(tick)
+		return r
+	end
+end
+
+function M.GoScreen(_screen, _context)
+	wrap_frame()
+	if hidden then show_ui(true) end
+end
+
 function M.PushScreen(_screen)
+	M.GoScreen(_screen)
 	if ORG or not (NetRace and NetRace.CanReturnPlayersToLobby) then
 		return
 	end

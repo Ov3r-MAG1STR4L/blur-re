@@ -12,16 +12,20 @@
 #include <share.h>
 
 #define FLOAT_VTABLE 0xE83B68u
+#define BOOL_VTABLE  0xE83B80u   /* Debug::Bool: +0x24 value byte (constructor 0x4F69B0) */
 
-typedef struct { const char *key; unsigned obj; const char *name; float value; } Var;
+typedef struct { const char *key; unsigned obj; const char *name; unsigned vtable; float value; } Var;
 
-static Var vars[] = {   /* objects found from their constructor calls (mov ecx, obj before call 0x4F6BE0) */
-    {"RangeRadius",   0x111BAB0u, "Camera2.PhotoCamera2.RangeRadius",   5000.f},
-    {"HeightLimit",   0x111B938u, "Camera2.PhotoCamera2.HeightLimit",   500.f},
-    {"MoveSpeed",     0x111B8C8u, "Camera2.PhotoCamera2.MoveSpeed",     30.f},
-    {"VerticalSpeed", 0x111B900u, "Camera2.PhotoCamera2.VerticalSpeed", 15.f},
-    {"FovMax",        0x111BA78u, "Camera2.PhotoCamera2.FovMax",        120.f},
-    {"CameraRadius",  0x111BB48u, "Camera2.PhotoCamera2.CameraRadius",  0.5f},
+static Var vars[] = {   /* objects found from their constructor calls (mov ecx, obj before call 0x4F6BE0 / 0x4F69B0) */
+    {"RangeRadius",    0x111BAB0u, "Camera2.PhotoCamera2.RangeRadius",   FLOAT_VTABLE, 5000.f},
+    {"HeightLimit",    0x111B938u, "Camera2.PhotoCamera2.HeightLimit",   FLOAT_VTABLE, 500.f},
+    {"MoveSpeed",      0x111B8C8u, "Camera2.PhotoCamera2.MoveSpeed",     FLOAT_VTABLE, 30.f},
+    {"VerticalSpeed",  0x111B900u, "Camera2.PhotoCamera2.VerticalSpeed", FLOAT_VTABLE, 15.f},
+    {"FovMax",         0x111BA78u, "Camera2.PhotoCamera2.FovMax",        FLOAT_VTABLE, 120.f},
+    {"CameraRadius",   0x111BB48u, "Camera2.PhotoCamera2.CameraRadius",  FLOAT_VTABLE, 0.5f},
+    /* dev key combos (false in the shipped build): F9 debug camera menu (Fly), pad Back + LB fly camera on / off,
+       fly camera on keyboard (WASD + mouse, Shift fast, Ctrl slow), F10 freeze, F11 debug menu */
+    {"DebugKeyCombos", 0x11AA868u, "GameSys.Debug.KeyCombos",            BOOL_VTABLE,  1.f},
 };
 #define NVARS (sizeof vars / sizeof vars[0])
 
@@ -59,7 +63,7 @@ static void load_config(void)
 static int built(const Var *v)   /* object constructed (vtable is set last) and it is the variable we expect */
 {
     const unsigned *o = (const unsigned *)(size_t)v->obj;
-    return !IsBadReadPtr(o, 0x38) && o[0] == FLOAT_VTABLE && !IsBadReadPtr((void *)(size_t)o[3], 1)
+    return !IsBadReadPtr(o, 0x38) && o[0] == v->vtable && !IsBadReadPtr((void *)(size_t)o[3], 1)
         && !strcmp((const char *)(size_t)o[3], v->name);
 }
 
@@ -75,9 +79,15 @@ static DWORD WINAPI worker(LPVOID p)
     if (tries == 600) { say("variables not found (other Blur.exe?): nothing written"); return 0; }
     Sleep(500);
     for (i = 0; i < NVARS; i++) {
-        float *val = (float *)(size_t)(vars[i].obj + 0x24);
-        say("%-14s %8.2f -> %8.2f", vars[i].key, *val, vars[i].value);
-        *val = vars[i].value;
+        if (vars[i].vtable == BOOL_VTABLE) {
+            unsigned char *b = (unsigned char *)(size_t)(vars[i].obj + 0x24);
+            say("%-14s %8d -> %8d", vars[i].key, *b, vars[i].value != 0.f);
+            *b = vars[i].value != 0.f;
+        } else {
+            float *val = (float *)(size_t)(vars[i].obj + 0x24);
+            say("%-14s %8.2f -> %8.2f", vars[i].key, *val, vars[i].value);
+            *val = vars[i].value;
+        }
     }
     return 0;
 }
