@@ -1,7 +1,11 @@
-Pack LAN Blur Reverse (pour AMAX)
+Pack LAN Blur Reverse v1 (pour AMAX)
 
-Contenu : 25 circuits inversés (nom, vignette, minimaps menu et course), 19 IA en course perso
-(plugin ai19), IA « Difficile » renforcée.
+Contenu :
+- 23 circuits inversés (nom, vignette, minimaps menu et course). Les IA prennent les raccourcis
+  (sauf le saut de LA River et le parking de Russian Hill).
+- Une tuile « Reversed Maps v1 » dans le menu LAN : une course par circuit inversé, power-ups.
+- 19 IA en course perso (plugin ai19), difficulté montée d'un cran (Normal / Difficile / Hardcore)
+  en course perso LAN et en écran partagé. La carrière n'est pas touchée.
 
 Installer
   1. Fermer Blur.
@@ -12,5 +16,5 @@ Désinstaller
   Double-cliquer sur Desinstaller.bat : chaque fichier remplacé est remis, chaque fichier ajouté
   est retiré, le jeu redevient exactement comme avant.
 
-Tous les joueurs de la partie LAN doivent avoir le même pack installé.
+Tous les joueurs de la partie LAN doivent avoir la même version du pack (v1).
 Ne pas supprimer le dossier pack_backup tant que le pack est installé.

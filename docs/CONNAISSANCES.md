@@ -1863,6 +1863,39 @@ Outil : `nfs_diag/pc_diag.py STM WORLD SPOTS LEVELPHYSICS_ORIGINAL` (lecture seu
 - Conséquence : les IA ne prennent pas les raccourcis, et le shunt se perd dedans (il suit le réseau `.aid`).
 - Correction prévue map par map avec `_reverse_junction` en `routes_only`, puis `maplock`.
 
+- **Raccourcis IA rendus aux reverse (2026-11-27, construit, à tester en jeu)** : `make_reverse` `branches=True`
+  (`load_aid`) sur toutes les routes sauf Tokyo 2 / 4 (inchangées, validées). Gardé : chaque tronçon qu'une
+  jonction quitte depuis la boucle. Retiré : `Altjump` / `Junctionjump` de LA River 3 / 6 (saut à sens unique,
+  `JUMPS`), le parking de Russian Hill (déjà dans `drop`), les jonctions qui partent d'un raccourci (Oval 1
+  `JunctionTwo`, River `JunctionsSwerve`, Sausalito 2 `EdgeJunction` : non gérées par `aidreverse`), et les tronçons
+  qu'aucune jonction n'atteint (`Catch*`, `Rescue*`, `resetter`, `river_reset`, `StartVolume`…). Fulton Loop
+  (Dumbo 2 R) reprend ses 4 raccourcis.
+  - Objets près des raccourcis (rayon 12 m, à plus de 10 m de la boucle, noms jump / ramp / barrier / fence…) :
+    glissières (`Ext_BarrierD`, `Ext_Road_Barrier`), bornes, clôtures en bois cassables d'Observatory, portes
+    `Ext_Dynamic_SteelFenceDoor` sur le seul `Altjump` de River. Rien qui bloque un seul sens. **Moyen** (les
+    marches et bordures sans objet nommé passent inaperçues).
+  - Hauteurs des `.aid` : les lignes des raccourcis sont souvent aplaties (0,0 m sur Dumbo, 3,5 m sous la boucle
+    au même endroit) ; c'est pareil dans l'original. Cause des chutes du 2026-11-03 toujours inconnue : test carte
+    par carte, retour à `main_only` pour une carte qui fait tomber.
+
+## Tuile LAN « Reversed Maps » (2026-11-27, construit, à tester en jeu)
+
+- `make_reverse.py OUT --lan` : seulement les reverses sans mur ni rampe (23), plus la tuile.
+- `multiplayer.bin` : copie de l'événement « Course ultime » (`0x016e57fb`, `misc` avec `abilities`) en
+  `0xFFFFA100`, une copie de la course Powered-up toutes classes de la route d'origine par reverse (`0xFFFFA000+i`,
+  tours gardés ; Promenade Loop n'en a pas → course d'Oval 1, 3 tours). Hashes au-dessus de tous les autres :
+  index trié sans `resort_index` (les noms `#735` restent valables pour la suite). Tableau `races` raccourci par
+  `kslfwrite.set_array_refs` (éléments en trop laissés dans leur chunk). Ajout à `system_link_playlists` sur le
+  fichier relu (`append_to_array` lit ses décalages dans le fichier : un 2e tableau du même enregistrement après
+  un 1er ajout serait faux).
+- `name` / `desc` d'un `MultiplayerEvent` = hash de clé de `multiplayer.loc` (u32, pas une référence) :
+  `0xB1E40010` « Reversed Maps v1 », `0xB1E40011` « Votre GPS fonctionne bien pourtant... » (EN « Your GPS works
+  fine, though... »).
+- Images des tuiles : `ui_frontend.bpr`, `PL_*`, **512 × 512 DXT1, 2 mips** (vignettes de route : 512 × 256,
+  villes 256 × 256). Image de l'utilisateur : `edits/tiles/PL_reversed_maps_512.png` → `PL_Reversed_Maps`.
+- Installé dans Blur_test (`reverse_studio13`, sauvegardes `.avant_lan13`, collision de Dumbo d'origine).
+  `lan_pack/files` rempli, `REVERSE_PACK_VERSION.txt` = `make_reverse.PACK_VERSION`.
+
 ## Murs invisibles et néons ajoutés à une carte existante (2026-11-05, Confirmé en jeu sur Route 66 reverse)
 
 - **Murs** : `addramp.wall_object` crée une boîte fermée de 1 m d'épaisseur, avec les deux faces, insérée dans la collision (`Level.levelphysics`).

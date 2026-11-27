@@ -15,6 +15,7 @@ usage: make_reverse.py OUT_DIR [--routes-only]
 """
 import collections, json, os, struct, sys
 import numpy as np
+from PIL import Image
 import addramp, aidreverse, camcycle, maplock, blurbpr, blurloc, bluripf, blurroute, gridreverse, thumbreverse
 from blurxt import XT
 from kslfwrite import KSLF
@@ -108,12 +109,12 @@ ROUTES = [
     dict(orig="USA_SanFran_RussianHill_1", new="USA_SanFran_RussianHill_R", index=None, hash=0xFFFF0020,
          loc="CRN_SANFRAN_RUSSIANHILL_3",        # "Cable Car Chase" / "Poursuite du tram", unused dev name; name <= 25: picture slot
          grid=dict(loop=True), gates=None,
-         drop=("Carpark", "JunctionCarpark")),   # car-park shortcut: AI no longer use it (2026-10-21)
+         drop=("Carpark", "JunctionCarpark"), branches=True),   # car-park shortcut: AI no longer use it (2026-10-21)
     # New York: alternative routes dropped (AI on the main loop only; kept on 2026-11-03: player fell through). Names fit the last free
     # picture slots (USA_Amboy_Bowl 14 chars, USA_LA_LongBeachDocks_2 23 chars).
     dict(orig="USA_NY_Dumbo_2", new="USA_NY_Dumbo2R", index=None, hash=0xFFFF0030,
          loc="CRN_NY_DUMBO_1",                   # "Fulton Loop" / "Boucle de Fulton", unused dev name (was Route 2 Reverse)
-         grid=dict(loop=True), gates=None, main_only=True),
+         grid=dict(loop=True), gates=None, branches=True),        # 2026-11-27: shortcuts back (was main_only)
     dict(orig="USA_NY_Dumbo_3", new="USA_NY_Dumbo_3R", index=None, hash=0xFFFF0040,
          loc="CRN_NY_DUMBO_4",                   # "East River Run" / "Course sur l'East River", unused dev route name
          grid=dict(loop=True), gates=None, main_only=True),
@@ -158,6 +159,9 @@ EXCLUDED = {"USA_LA_LongBeachDocks_3R", "USA_LA_LongBeachDocks_2R", "UK_Brighton
 # shortcuts kept in the reversed .aid (junctions rebuilt by aidreverse): validated in game on both Tokyos 2026-11-03.
 # Applied to every route on 2026-11-03, the player fell through the ground on several maps: back to Tokyo only
 KEEP_BRANCHES = {"JPN_Tokyo_Shutoko_2", "JPN_Tokyo_Shutoko_4"}
+# 2026-11-27 (player: AI on every reachable path, mind jumps and barriers): the other routes get branches=True
+# (load_aid). Barriers near shortcuts are roadside rails (both ways); the only one-way shortcut is LA River's jump.
+JUMPS = {"Altjump", "Junctionjump"}
 for i, (orig, new, loc) in enumerate(EXTRA_ROUTES):
     if new in EXCLUDED:
         continue
@@ -172,7 +176,7 @@ for i, (orig, new, loc) in enumerate(EXTRA_ROUTES):
     # recording is narrower than its grid (clip put cars on top of each other): columns spread instead ("spread")
     grid["ground_lateral"] = "spread" if orig == "SPA_Barcelona_Oval_2" else "clip"
     ROUTES.append(dict(orig=orig, new=new, index=None, hash=0xFFFF0100 + i * 0x100, loc=loc,
-                       grid=grid, gates=None, main_only=orig not in KEEP_BRANCHES, allocate_index=True))
+                       grid=grid, gates=None, branches=orig not in KEEP_BRANCHES, allocate_index=True))
 
 
 # glowing animated corner chevrons (SpecialFX with Corner_Arrows.model, e.g. #281) live in a list no route references
@@ -194,10 +198,18 @@ def is_sign(a):
     return "ArrowSign" in a.get("Name", "") and "DynamicObjType" in a
 
 
-def load_aid(path, drop=(), main_only=False):
+def load_aid(path, drop=(), main_only=False, branches=False):
     """Parsed .aid (raw) without the blocks named in `drop` (a shortcut and its junction: aidreverse refuses junctions;
-    the AI then ignore the shortcut, the player can still take it) nor their logic-table references."""
+    the AI then ignore the shortcut, the player can still take it) nor their logic-table references.
+    branches: keep the shortcuts a junction leaves the racing line for, except one-way jumps (JUMPS); drop junctions
+    from a shortcut (untested in aidreverse) and sections no kept junction reaches (catch / rescue / reset)."""
     d = blurroute.parse(open(path, "rb").read(), raw=True)
+    if branches:
+        main_name = aidreverse.roles(d)["main"]["name"]
+        drop = set(drop) | JUMPS | {j["name"] for j in d["junctions"] if j["from"] != main_name}
+        reach = {j["to"] for j in d["junctions"] if j["name"] not in drop}
+        drop.update(s["name"] for s in d["sections"]
+                    if s["name"] != main_name and not s["type"] & 0x3E and s["name"] not in reach)
     if main_only:
         main_name = aidreverse.roles(d)["main"]["name"]
         drop = set(drop)
@@ -214,7 +226,8 @@ def build_aid(r, orig_aid, out_aid, start_xz):
     """Reverse, then slide the start (and finish) gates so each first node keeps the original distance to its line."""
     drop = r.get("drop", ())
     main_only = r.get("main_only", False)
-    d = aidreverse.reverse(load_aid(orig_aid, drop, main_only))
+    branches = r.get("branches", False)
+    d = aidreverse.reverse(load_aid(orig_aid, drop, main_only, branches))
     roles = aidreverse.roles(d)
     mc = aidreverse._centres(roles["main"]["nodes"])
     loop = bool(roles["main"]["type"] & 1)
@@ -234,7 +247,7 @@ def build_aid(r, orig_aid, out_aid, start_xz):
         lines = r["grid"]["lines"]
         moves = [("start", lines["start"], r["gates"]["start"]), ("finish", lines["finish"], r["gates"]["finish"])]
     else:                                          # loop: same offset as the original, the other way
-        o = load_aid(orig_aid, drop, main_only)
+        o = load_aid(orig_aid, drop, main_only, branches)
         oroles = aidreverse.roles(o)
         omc = aidreverse._centres(oroles["main"]["nodes"])
         oarc = [0.0]
@@ -281,7 +294,45 @@ def renew_uids(ap, names):
     return len(paths)
 
 
-def main(out, routes_only=False):
+PACK_VERSION = 1
+# LAN "Reversed Maps" tile: races, then event, hashes above every multiplayer.bin one and the reverse Routes
+# (appended in order, index stays sorted); loc keys of name / desc
+TILE_RACES, TILE_EVENT, TILE_LOC = 0xFFFFA000, 0xFFFFA100, 0xB1E40010
+TILE_TEXTS = ({"en": f"Reversed Maps v{PACK_VERSION}"},
+              {"en": "Your GPS works fine, though...", "fr": "Votre GPS fonctionne bien pourtant..."})
+
+
+def reversed_maps_tile(m, slot_of, amax_hash):
+    """LAN tile (system_link_playlists): a copy of Powered-up Racing (#?, event 0x016e57fb, 'abilities' on) whose races
+    are one per reverse, each a copy of the original route's all-class Powered-up race (laps kept). Picture
+    PL_Reversed_Maps (step 3), texts in multiplayer.loc (step 4b)."""
+    x = XT(os.path.join(G, "xt", "multiplayer.bin"))
+    recs = {h: (n, v) for n, t, v, h in x.records()}
+    ev_name, ev = recs[0x016E57FB]
+    race_of = {}
+    for s in ev["races"]:
+        n, v = recs[int(s[1:], 16)]
+        race_of.setdefault(int(v["route"][1:], 16), n) if len(v["classes"]) == 4 else None
+    default = race_of[amax_hash["SPA_Barcelona_Oval_1"]]        # Promenade Loop has no Powered-up race: 3 laps
+    slots = []
+    for i, r in enumerate(ROUTES):
+        src = race_of.get(amax_hash[r["orig"]], default)
+        k = m.clone(src, None, TILE_RACES + i)
+        m.set_ref(src, k, "route", slot_of[r["hash"]])
+        slots.append(m.records[k][0])
+    k = m.clone(ev_name, None, TILE_EVENT)
+    m.set_ref(ev_name, k, "name", TILE_LOC)                     # u32 loc hashes, not slots
+    m.set_ref(ev_name, k, "desc", TILE_LOC + 1)
+    m.set_string(ev_name, k, "image_name", "PL_Reversed_Maps")
+    m.set_array_refs(ev_name, k, "races", slots)
+    ix = [e[0] for e in m.index]
+    assert ix == sorted(ix), "index not sorted: the game would crash"    # no resort_index: '#735' names must stay
+    print("tuile LAN Reversed Maps :", len(slots), "courses")
+
+
+def main(out, routes_only=False, lan=False):
+    if lan:        # LAN pack: only the reverses that add nothing to the level (no walls / ramps)
+        ROUTES[:] = [r for r in ROUTES if r["new"] not in WALLS and r["new"] not in RAMPS]
     routes_json_all = json.load(open(os.path.join(E, "xt_json", "amax.json")))
     routes_json = routes_json_all["Route"]
     xt = os.path.join(out, "gamedata", "xt")
@@ -495,6 +546,11 @@ def main(out, routes_only=False):
         else:
             raw = blurbpr.encode(thumbreverse.make(bpr.image(r["orig"])), rec[6], rec[7])
         additions.append((r["new"], r["orig"], raw))
+    if lan:        # LAN tile picture (the player's, 2026-11-27), 512 x 512 like every PL_ picture
+        rec, _ = bpr.raw("PL_Default1")
+        img = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "edits", "tiles", "PL_reversed_maps_512.png")).convert("RGB")
+        assert img.size == (512, 512)
+        additions.append(("PL_Reversed_Maps", "PL_Default1", blurbpr.encode(img, rec[6], rec[7])))
     bpr = bpr.rebuild(additions)
     print("pictures appended:", len(additions), "new route thumbnails")
     ui = os.path.join(out, "ui", "data")
@@ -536,8 +592,19 @@ def main(out, routes_only=False):
     order += [r["hash"] for r in ROUTES if r["hash"] not in order]
     for i, h in enumerate(order):
         m.set_array_ref("#735", "routes", i, slot_of[h])
+    if lan:
+        reversed_maps_tile(m, slot_of, amax_hash)
     mp = os.path.join(xt, "multiplayer.bin")
     open(mp, "wb").write(m.build())
+    if lan:        # tile texts (new keys in multiplayer.loc, read only from G)
+        ml = blurloc.parse_raw(open(os.path.join(G, "xt", "loc", "multiplayer.loc"), "rb").read())
+        for j, texts in enumerate(TILE_TEXTS):
+            blurloc.add_text(ml, f"MP_REVERSED_MAPS_{j}", TILE_LOC + j, texts)
+        open(os.path.join(out, "gamedata", "xt", "loc", "multiplayer.loc"), "wb").write(blurloc.build(ml))
+    if lan:        # second array of #735: from the file as written (append_to_array reads offsets from the file)
+        m = KSLF(mp)
+        m.append_to_array("#735", "system_link_playlists", [e[0] for e in m.index].index(TILE_EVENT))
+        open(mp, "wb").write(m.build())
     print("menu :", len(order), "routes, chaque inversée après son original")
     # 5. AI in custom races: the game allows max_ai_per_console AI per player in the lobby (4: alone = 4 AI);
     # the menu's "Max AI" goes up to 18 (20 cars - 2 players assumed). 19: alone, up to the menu's 18 AI.
@@ -649,7 +716,8 @@ def main(out, routes_only=False):
 
 if __name__ == "__main__":
     routes_only = "--routes-only" in sys.argv[1:]
-    args = [arg for arg in sys.argv[1:] if arg != "--routes-only"]
+    lan = "--lan" in sys.argv[1:]
+    args = [arg for arg in sys.argv[1:] if arg not in ("--routes-only", "--lan")]
     if len(args) != 1:
-        raise SystemExit("usage: make_reverse.py OUT_DIR [--routes-only]")
-    main(args[0], routes_only=routes_only)
+        raise SystemExit("usage: make_reverse.py OUT_DIR [--routes-only] [--lan]")
+    main(args[0], routes_only=routes_only, lan=lan)

@@ -130,6 +130,23 @@ class KSLF:
         struct.pack_into("<I", data, at, slot)
         self.records[k] = [idx, chunks, bytes(data), strings]
 
+    def set_array_refs(self, src, k, field, slots):
+        """Top-level reference array of record k (src or a clone of it) set to `slots`, at most as many as it has:
+        the count shrinks, the elements past it stay in their chunk, unreferenced (ponytail: no chunk compaction)."""
+        self._record_pos(src)
+        x = self.x
+        ft, fo, fl = x._field(x._ch[0][0], field)
+        idx, chunks, data, strings = self.records[k]
+        ref, n = struct.unpack_from("<II", data, fo)
+        c, start = ref & 0xFFFF, ref >> 16
+        if not (fl & 0x100 and chunks[c][2] and len(slots) <= n):
+            raise ValueError(f"{field}: {len(slots)} refs for {n}")
+        at = sum((4 if z else ts_size(x, t2)) * n2 for t2, n2, z in chunks[:c]) + start * 4
+        data = bytearray(data)
+        struct.pack_into("<%dI" % len(slots), data, at, *slots)
+        struct.pack_into("<II", data, fo, ref, len(slots))
+        self.records[k] = [idx, chunks, bytes(data), strings]
+
     def add_external(self, hash_, type_name):
         """Index slot for a record living in another file (appended: hash must be above all others, otherwise call
         resort_index() before build(): an unsorted index crashes the game at start, seen 2026-11-26)."""
