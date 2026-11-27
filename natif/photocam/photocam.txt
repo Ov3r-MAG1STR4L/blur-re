@@ -1,0 +1,13 @@
+# photocam.dll: photo camera limits (game defaults in brackets)
+RangeRadius=5000
+# [10] m around the car
+HeightLimit=500
+# [4] m above the ground
+MoveSpeed=30
+# [12]
+VerticalSpeed=15
+# [4]
+FovMax=120
+# [80] degrees
+CameraRadius=0.5
+# [0.5] m collision sphere (walls)

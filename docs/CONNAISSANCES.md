@@ -204,6 +204,14 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
   de fichier sont dans l'exe). Essai 2026-11-27 : `edits/debug_values/photo_drone.xml` copié à la racine de
   Blur_test (rayon 5000, hauteur 500, vitesses 30 / 15, FOV max 120). Repli si rien ne change : la DLL `natif`
   écrit la valeur dans l'objet `Debug::Float` (nom → objet par la liste chaînée des variables).
+  - **Résultat en jeu : `debug_values.xml` ignoré** (limite inchangée). Le jeu vendu ne charge pas ce fichier.
+  - Objets dans `Blur.exe` (base fixe 0x400000, `.data`) : trouvés par `push <nom>` / `mov ecx, <objet>` / `call
+    0x4F6BE0` (constructeur `Float`). `Float` : +0x00 vtable `0xE83B68`, +0x0C nom, +0x24 valeur, +0x28 défaut.
+    `MoveSpeed` 0x111B8C8, `VerticalSpeed` 0x111B900, `HeightLimit` 0x111B938, `FovMin` 0x111BA40, `FovMax`
+    0x111BA78, `RangeRadius` 0x111BAB0, `CameraRadius` 0x111BB48 ; la caméra lit +0x24 (ex. 0x4103BE). **Fort.**
+  - `natif/photocam/` : DLL autonome (`amax\dlls`, comme `b2gravity`) : attend que les objets soient construits
+    (vtable + nom vérifiés, rien d'écrit sur un autre exe), puis écrit les valeurs de `photocam.txt`. Journal
+    `photocam.log`. Installée dans Blur_test le 2026-11-27, **à tester en jeu**.
 - **FlyCamera** dans l'exe : `Camera2.FlyCamera.*` (`AddKeyFrame`, `ClearKeyFrames`, `KeyFramePeriod`, `SmoothValue`,
   `GameSpeed`, `MoveSpeed`…) : caméra libre à images clés, piste pour une « caméra drone ». Activation : à chercher.
 - Plugin AMAX `laps` : met aussi `point_to_point = false` pour `JPN_MHaruna_1` (tours sur Haruna).
