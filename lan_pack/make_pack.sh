@@ -4,6 +4,6 @@
 set -e
 cd "$(dirname "$0")"
 rm -rf files && cp -r "$1" files
-rm -rf files/amax/plugins/plugins.lua files/amax/plugins/musicctl files/audio
+rm -rf files/amax/plugins/plugins.lua files/amax/plugins/musicctl files/amax/plugins/photoss files/audio   # photoss: drone / photo mode, not part of the reverse pack
 # pack version (make_reverse.PACK_VERSION, also in the LAN tile's name): every LAN player needs the same one
 (cd .. && python -c "import make_reverse; print(make_reverse.PACK_VERSION)") > files/REVERSE_PACK_VERSION.txt

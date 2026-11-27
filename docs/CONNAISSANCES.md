@@ -290,6 +290,8 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     état (1 ouvert / 0 fermé), nombre de voitures, durée de remise à zéro ; l'évaluation n'est pas dans la
     source). À l'envers elles ne s'ouvrent pas ; règle retirée (drapeaux 0x40, `OPEN_JUNCTIONS`) : toujours
     ouvertes, comme les jonctions sans règle (prises, ex. City Breach).
+  - Build `reverse_studio14` (`--lan`) installé dans Blur_test (sauvegardes `.avant_lan14`), `lan_pack/files` rempli
+    (`photoss` exclu du pack). À réessayer en jeu avant le zip.
   - New York : Brooklyn Tour (Dumbo 3) se joue à l'envers **sans rien ajouter** (sa rampe n'est pas utile),
     Manhattan View (Dumbo 2) non. Pack LAN : `USA_NY_Dumbo_3R` sans objet (`LAN_NO_OBJECTS`, raccourcis rendus),
     `USA_NY_Dumbo2R` retirée (`LAN_EXCLUDE`).
