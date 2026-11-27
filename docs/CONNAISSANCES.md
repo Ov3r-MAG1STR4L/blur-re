@@ -301,8 +301,8 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     (source) lit `C_MpResults` quand la partie n'est pas locale (LAN, en ligne), sinon la `mRacePosition` de chaque
     acteur logique (offset non trouvé : les messages de `RLRacePositionController` ne sont plus dans l'exe).
     `C_MpResults` = objet fixe 0x12260A8 (tous les appels de 0xBBD420 / 0xBBD460 font `mov ecx, 0x12260A8`) :
-    20 cases de 0xD4 à +0x10C8, case p-1 = place p, octet +0x10C9 = index de voiture. `photocam.dll` : Page préc. /
-    Page suiv. = voiture une place devant / derrière, Début = le 1er, T = sa propre voiture ; table vérifiée (chaque
+    20 cases de 0xD4 à +0x10C8, case p-1 = place p, octet +0x10C9 = index de voiture. `photocam.dll` : O / L = voiture
+    une place devant / derrière, P = le 1er (portable sans Début / Page : lettres), T = sa propre voiture ; table vérifiée (chaque
     voiture une fois), sinon ordre de la liste et message `no race order` au journal.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.

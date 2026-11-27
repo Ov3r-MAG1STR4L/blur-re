@@ -74,7 +74,8 @@ static Set sets[] = {
     {"CrashTime", 1.5f},          /* s without thrust after a crash */
     /* follow modes: Y on / off, keys 1..9, 0 = mode, T = next car (0 = the player's); per-mode values: table below */
     {"TargetKey", 84.f}, {"AutoKey", 89.f},                   /* T: back to your car; Y: follow modes */
-    {"UpKey", 33.f}, {"DownKey", 34.f}, {"LeaderKey", 36.f},    /* Page Up / Page Down / Home: car ahead, behind, 1st */
+    {"UpKey", 79.f}, {"DownKey", 76.f}, {"LeaderKey", 80.f},    /* O / L / P: car ahead, behind, the leader (laptops:
+                                                                   no Home / Page keys) */
     {"Transition", 0.8f},
     {"ResetKey", 46.f},                                       /* Delete: this mode's live tuning back to default; Shift: all */                                     /* s: camera, zoom and onboard position glide between modes */
     {"AutoThrust", 5.f}, {"AutoDrag", 0.1f},                /* autopilot: thrust to weight, drag (fast cars) */
@@ -874,7 +875,7 @@ static DWORD WINAPI worker(LPVOID p)
             float P[3], V[3], F[3];
             int n, k;
             if (t && !was_t) target = 0;                                   /* T: your own car */
-            {   /* Page Up / Page Down: the car one place ahead / behind in the race; Home: the leader */
+            {   /* O / L: the car one place ahead / behind in the race; P: the leader */
                 int u = front && photo && (GetAsyncKeyState(ukey) & 0x8000), dn = front && photo && (GetAsyncKeyState(dkey) & 0x8000);
                 int l = front && photo && (GetAsyncKeyState(lkey) & 0x8000), order[20], m;
                 if ((u && !was_u) || (dn && !was_d) || (l && !was_l)) {

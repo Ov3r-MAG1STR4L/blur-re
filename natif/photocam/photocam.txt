@@ -57,10 +57,10 @@ CrashTime=1.5
 TargetKey=84
 # T: back to your own car
 AutoKey=89
-UpKey=33
-DownKey=34
-LeaderKey=36
-# Page Up / Page Down: car one place ahead / behind in the race, Home: the leader
+UpKey=79
+DownKey=76
+LeaderKey=80
+# O / L: car one place ahead / behind in the race, P: the leader (virtual-key codes)
 Transition=0.8
 ResetKey=46
 # Delete: the current follow mode's live tuning back to default; Shift + Delete: every mode
