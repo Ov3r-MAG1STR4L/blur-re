@@ -3439,6 +3439,26 @@ créateur d'AMAX. Code en Rust (DLL 32 bits chargées par le `d3d9.dll` d'AMAX d
   `buildfarmsystem`, `bizarresaver`, scripts `.wsf` de `amax/game/game/build`). **En moins** (434) : uniquement les
   ajouts d'uKER (DX11, shaders `retail_dx11`, outils Ghidra, docs). Rien de Blur 2 en plus. Utile comme référence
   d'origine et pour le travail X360. Hors du dépôt, lecture seule, ne pas en citer la provenance.
+  **Inventaire des 998 fichiers en plus (2026-11-28, lus hors du dépôt)** :
+  - **Chargeur de textures Xbox 360** (`mercury/library/graphics/display/source/texture/d3d9/D3D9TextureLoad.cpp`,
+    branche `PLATFORM_XENON`, **Fort**, lu) : une texture X360 = la structure `D3DTexture` du SDK lue telle quelle
+    (en-tête GPU, gros-boutiste), puis `size`, `alignment`, un mot inutilisé, puis `size` octets copiés bruts en
+    mémoire vidéo (donc **tilés**, pas de détilage au chargement). sRGB si `SignX/Y/Z` = 3. L'écrivain correspondant
+    (`texture_export/source/targets/xetex.cpp`) était déjà dans BlurRebuilt. Piste pour lire les textures des
+    prototypes Blur 2 X360 directement (détilage façon `XGAddress2DTiledOffset`, connu publiquement), sans passer
+    par Blur2DubaiTest. Pas essayé.
+  - Affichage DirectX 9 complet (périphérique, tampons, textures, shaders, occlusion), commun PC / Xenon : c'est le
+    moteur de rendu du `Blur.exe` d'origine (BlurRebuilt l'a remplacé par DX11). Utile pour lire comment le jeu
+    d'origine dessine (états de rendu, formats de sommets) ; ne débloque pas `.levelrender` / `.levelstream`, dont
+    les lecteurs étaient déjà dans le code commun.
+  - Xbox Live : succès, récompenses d'avatar et images de joueur (`*_XENON.cpp`), 50+ icônes de succès en PNG
+    (`amax/game/Xlast/Images`), DLC X360, réseau Xenon (`network/xenon`).
+  - Outils internes, sans intérêt pour les mods : `Executer` (lanceur de menus), `The Monkey` (publication des
+    données Sorcery), ferme de compilation (`xFarm` + interface PHP, `BuildFarm2`, `BuildFarmSystem`), économiseur
+    d'écran de la ferme (`bizarresaver`), serveur de statistiques `ArteryServer` (base locale datalog/datalog),
+    scripts `.wsf` de compilation et de publication.
+  - **Easter eggs : rien de nouveau.** Les triches et menus de debug (chrome, Viper, `Cheats.*`, `GameModeDebug`)
+    sont dans le code commun, déjà lu (voir § 7).
 - **Notre `Blur.exe` est celui d'AMAX** : SHA-1 `dcbd312a0ea26e36ff0967d567bcc890359ee8cb`, identique au `Blur.exe` de
   `amax_emu_files/blur_12.zip` (patch 1.2, daté de 2013, avec `cache/gamedata.pak` et `.sig`). Toutes leurs adresses
   valent donc chez nous. **Confirmé** (empreinte, et les 10 adresses de fonctions ci-dessous tombent sur un prologue).
