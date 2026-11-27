@@ -190,8 +190,10 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
 - **Mode photo bloqué en écran partagé et en course réseau** (2026-11-27, lu dans `Screens\Ingame\Paused.lua`, Init) :
   si `IsSplitScreen()`, `UIEnums.RwGameBranch.Photo` va dans `GUI.locked_table` puis `UIButtons.ChangeText(..., UIText.MP_SS_RETRY)` ;
   sinon si `IsNetworkRace()`, Photo et Retry sont verrouillés. `PhotoMode.lua` ne teste pas l'écran partagé (caméra
-  native `StartPhotoCam`). Plugin `photoss` (`mod_static`) : enveloppe `UIButtons.ChangeText` et retire Photo juste
-  après l'appel `MP_SS_RETRY`. **Construit, pas testé en jeu** (deux vues : comportement de la caméra inconnu).
+  native `StartPhotoCam`). Dans tous les cas, Init appelle ensuite `NetRace.CanReturnPlayersToLobby()` (seul
+  `Paused.lua` s'en sert). Plugin `photoss` v0.2 (`mod_static`) : enveloppe cet appel et retire Photo de
+  `GUI.locked_table` (Retry reste verrouillé) : photo en écran partagé **et en LAN** (le jeu continue derrière).
+  **Construit, pas testé en jeu** (caméra avec deux vues, et pendant une course réseau qui tourne).
 - Plugin AMAX `laps` : met aussi `point_to_point = false` pour `JPN_MHaruna_1` (tours sur Haruna).
 - `gamedata_boot.pak` n'est **pas ouvert** en jeu normal : le `multiplayer.bin` utilisé est celui de `gamedata.pak`.
 - Fichiers ouverts au démarrage : `boot.pak`, `root.pak`, `root_streaming.pak`, `shaders-speed.pak`,
