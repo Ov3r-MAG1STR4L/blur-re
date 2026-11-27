@@ -194,6 +194,18 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
   `Paused.lua` s'en sert). Plugin `photoss` v0.2 (`mod_static`) : enveloppe cet appel et retire Photo de
   `GUI.locked_table` (Retry reste verrouillé) : photo en écran partagé **et en LAN** (le jeu continue derrière).
   **Construit, pas testé en jeu** (caméra avec deux vues, et pendant une course réseau qui tourne).
+- **Limites de la caméra photo** (2026-11-27, code source `amax/game/Game/AmaxCam/PhotoCamera2.cpp`) : variables
+  debug `Camera2.PhotoCamera2.*` : `RangeRadius` 10 m (cylindre autour de la voiture), `HeightLimit` 4 m au-dessus
+  du sol, `CameraRadius` 0,5 m (sphère de collision avec le décor), `MoveSpeed` 12, `VerticalSpeed` 4, `FovMin/Max`
+  30 / 80. Les 13 noms sont dans `Blur.exe` (variables compilées). `Debug::Float::SetValue` ne bride pas à la plage.
+- **`debug_values.xml`** : `Framework::LoadDebugVars` lit `User\debug_values.xml` puis `debug_values.xml`, une ligne
+  par variable `<Variable name="..." type="float" value="..." />` (format de `SaveDebugVars`). Appelé par
+  `Debug::NetworkStart()` (si `GAMESYS_USE_DEBUGVARS`) : **on ne sait pas si le jeu vendu le fait** (les deux noms
+  de fichier sont dans l'exe). Essai 2026-11-27 : `edits/debug_values/photo_drone.xml` copié à la racine de
+  Blur_test (rayon 5000, hauteur 500, vitesses 30 / 15, FOV max 120). Repli si rien ne change : la DLL `natif`
+  écrit la valeur dans l'objet `Debug::Float` (nom → objet par la liste chaînée des variables).
+- **FlyCamera** dans l'exe : `Camera2.FlyCamera.*` (`AddKeyFrame`, `ClearKeyFrames`, `KeyFramePeriod`, `SmoothValue`,
+  `GameSpeed`, `MoveSpeed`…) : caméra libre à images clés, piste pour une « caméra drone ». Activation : à chercher.
 - Plugin AMAX `laps` : met aussi `point_to_point = false` pour `JPN_MHaruna_1` (tours sur Haruna).
 - `gamedata_boot.pak` n'est **pas ouvert** en jeu normal : le `multiplayer.bin` utilisé est celui de `gamedata.pak`.
 - Fichiers ouverts au démarrage : `boot.pak`, `root.pak`, `root_streaming.pak`, `shaders-speed.pak`,

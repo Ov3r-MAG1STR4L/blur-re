@@ -1,0 +1,7 @@
+<Values>
+	<Variable name="Camera2.PhotoCamera2.RangeRadius" type="float" value="5000" />
+	<Variable name="Camera2.PhotoCamera2.HeightLimit" type="float" value="500" />
+	<Variable name="Camera2.PhotoCamera2.MoveSpeed" type="float" value="30" />
+	<Variable name="Camera2.PhotoCamera2.VerticalSpeed" type="float" value="15" />
+	<Variable name="Camera2.PhotoCamera2.FovMax" type="float" value="120" />
+</Values>
