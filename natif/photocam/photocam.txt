@@ -51,6 +51,31 @@ CrashSpeed=20
 # m/s lost in one hit = crash (engines cut)
 CrashTime=1.5
 # seconds without engines after a crash
+# --- autopilot (photo mode / drone): T = next car (0 = yours), Y = mode: manual, chase, orbit, top ---
+# any drone key or stick takes the control back (manual)
+TargetKey=84
+AutoKey=89
+ChaseDist=10
+# chase: metres behind the car
+ChaseHeight=3
+# chase: metres above it
+OrbitRadius=12
+OrbitHeight=4
+OrbitSpeed=35
+# orbit: degrees per second
+TopHeight=30
+TopBack=12
+AutoKp=1.5
+# how hard the drone pulls to its spot
+AutoKv=4
+# how fast it matches the car's speed
+AutoMaxTilt=60
+# degrees
+AutoLevel=8
+# how fast it tilts
+BankCam=0.6
+# share of the drone's bank shown by the camera (0 = level horizon)
+SignBank=1
 # 1 or -1 if a control or the camera tilt goes the wrong way
 SignThrottle=1
 SignYaw=1

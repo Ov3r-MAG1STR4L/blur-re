@@ -72,6 +72,15 @@ static Set sets[] = {
     {"Bounce", 0.3f},             /* share of the impact given back by a wall */
     {"CrashSpeed", 20.f},         /* m/s lost in one hit: crash */
     {"CrashTime", 1.5f},          /* s without thrust after a crash */
+    /* autopilot: T = next car (0 = the player's), Y = mode (manual, chase, orbit, top); any key or stick = manual */
+    {"TargetKey", 84.f}, {"AutoKey", 89.f},
+    {"ChaseDist", 10.f}, {"ChaseHeight", 3.f},              /* m behind / above the car */
+    {"OrbitRadius", 12.f}, {"OrbitHeight", 4.f}, {"OrbitSpeed", 35.f},   /* m, m, deg/s */
+    {"TopHeight", 30.f}, {"TopBack", 12.f},
+    {"AutoKp", 1.5f}, {"AutoKv", 4.f},                       /* position / velocity gains, 1/s */
+    {"AutoMaxTilt", 60.f}, {"AutoLevel", 8.f},               /* deg, 1/s */
+    {"BankCam", 0.6f},                                       /* share of the drone's bank the camera shows */
+    {"SignBank", 1.f},
     {"SignThrottle", 1.f}, {"SignYaw", 1.f}, {"SignPitch", 1.f}, {"SignRoll", 1.f}, {"SignTilt", 1.f},
 };
 #define NSETS (sizeof sets / sizeof sets[0])
@@ -156,6 +165,8 @@ static void qrot(Quat q, const float v[3], float out[3])   /* v' = q v q* */
 
 /* ---- drone state (game thread only, except drone_on) ---- */
 static volatile int drone_on = 0, acro = 0;
+static volatile int auto_mode = 0, target = 0;    /* auto_mode: 0 manual, 1 chase, 2 orbit, 3 top */
+static const char *MODE_NAME[4] = {"manual", "chase", "orbit", "top"};
 static volatile LONGLONG photo_seen;   /* last photo-camera step (QPC): photo mode open if recent */
 static struct {
     int active;
@@ -170,6 +181,8 @@ static struct {
     float s_thr, s_yaw, s_pitch, s_roll;   /* smoothed inputs */
     float heading;                          /* angle mode: yaw angle, rad */
     int was_acro;
+    float orbit;          /* orbit angle, rad */
+    int last_mode, last_target;
 } D;
 static LARGE_INTEGER freq;
 
@@ -194,18 +207,93 @@ static float stick(SHORT v)   /* -1..1 with a dead zone */
 }
 static int key(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
 
+static int readable(const void *p, size_t n)
+{
+    MEMORY_BASIC_INFORMATION m;
+    if (!p || !VirtualQuery(p, &m, sizeof m) || m.State != MEM_COMMIT) return 0;
+    if (m.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return 0;
+    return (const char *)p + n <= (const char *)m.BaseAddress + m.RegionSize;
+}
+static unsigned rd(unsigned a) { return readable((void *)(size_t)a, 4) ? *(unsigned *)(size_t)a : 0; }
+
+/* race vehicle list (as b2gravity, checked 2026-11-16): R = [[[[0x11AA04C]+0xC90]+0x30]+0xA10], [R+0x1A0] count,
+   [R+0x68+i*0x10] vehicle actor (0 = the player's); actor +0xCC Mat43 rows (AX, AY up, AZ, pos), +0x130 position,
+   +0x13C velocity. Returns the count, 0 if no race; fills position / velocity / forward of car k. */
+static int vehicle(int k, float P[3], float V[3], float F[3])
+{
+    unsigned r = rd(0x11AA04Cu), n, a;
+    const float *m;
+    float l;
+    int i;
+    if (r) r = rd(r + 0xC90);
+    if (r) r = rd(r + 0x30);
+    if (r) r = rd(r + 0xA10);
+    if (!r) return 0;
+    n = rd(r + 0x1A0);
+    if (n == 0 || n > 20 || k < 0 || k >= (int)n) return 0;
+    a = rd(r + 0x68 + k * 0x10);
+    if (!a || !readable((void *)(size_t)(a + 0xCC), 0x7C)) return 0;
+    m = (const float *)(size_t)a;
+    for (i = 0; i < 3; i++) { P[i] = m[0x130 / 4 + i]; V[i] = m[0x13C / 4 + i]; F[i] = m[0xE4 / 4 + i]; }
+    l = sqrtf(V[0] * V[0] + V[2] * V[2]);
+    if (l > 3.f) { F[0] = V[0] / l; F[1] = 0.f; F[2] = V[2] / l; }   /* moving: its course */
+    else {
+        l = sqrtf(F[0] * F[0] + F[2] * F[2]);
+        if (l < 1e-3f) { F[0] = 0.f; F[2] = 1.f; } else { F[0] /= l; F[2] /= l; }
+        F[1] = 0.f;
+    }
+    return (int)n;
+}
+
+static void cross(const float a[3], const float b[3], float o[3])
+{
+    o[0] = a[1] * b[2] - a[2] * b[1]; o[1] = a[2] * b[0] - a[0] * b[2]; o[2] = a[0] * b[1] - a[1] * b[0];
+}
+static void unit(float v[3])
+{
+    float l = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (l > 1e-6f) { v[0] /= l; v[1] /= l; v[2] /= l; }
+}
+
+static Quat qbasis(const float r[3], const float u[3], const float f[3])   /* columns: right, up, forward */
+{
+    Quat q;
+    float tr = r[0] + u[1] + f[2], S;
+    if (tr > 0.f) {
+        S = sqrtf(tr + 1.f) * 2.f;
+        q.w = 0.25f * S; q.x = (u[2] - f[1]) / S; q.y = (f[0] - r[2]) / S; q.z = (r[1] - u[0]) / S;
+    } else if (r[0] > u[1] && r[0] > f[2]) {
+        S = sqrtf(1.f + r[0] - u[1] - f[2]) * 2.f;
+        q.w = (u[2] - f[1]) / S; q.x = 0.25f * S; q.y = (u[0] + r[1]) / S; q.z = (f[0] + r[2]) / S;
+    } else if (u[1] > f[2]) {
+        S = sqrtf(1.f + u[1] - r[0] - f[2]) * 2.f;
+        q.w = (f[0] - r[2]) / S; q.x = (u[0] + r[1]) / S; q.y = 0.25f * S; q.z = (f[1] + u[2]) / S;
+    } else {
+        S = sqrtf(1.f + f[2] - r[0] - u[1]) * 2.f;
+        q.w = (r[1] - u[0]) / S; q.x = (f[0] + r[2]) / S; q.y = (f[1] + u[2]) / S; q.z = 0.25f * S;
+    }
+    return qnorm(q);
+}
+
+static Quat qease(Quat a, Quat t, float k)   /* normalised lerp, shortest way */
+{
+    if (a.x * t.x + a.y * t.y + a.z * t.z + a.w * t.w < 0.f) { t.x = -t.x; t.y = -t.y; t.z = -t.z; t.w = -t.w; }
+    a.x += (t.x - a.x) * k; a.y += (t.y - a.y) * k; a.z += (t.z - a.z) * k; a.w += (t.w - a.w) * k;
+    return qnorm(a);
+}
+
 static void __cdecl drone_pre(unsigned cam, float period)
 {
     float *pos = (float *)(size_t)(cam + 0x2C), *orient = (float *)(size_t)(cam + 0x38);
     float *orient2 = (float *)(size_t)(cam + 0x48), *fov = (float *)(size_t)(cam + 0x58);
     const float *in = (const float *)(size_t)(cam + 0xB4);   /* move x, -, z, yaw, pitch, roll, zoom, up */
     float *vel = (float *)(size_t)(cam + 0xD8);
-    float thr, yaw, pitch, roll, thrust, up[3], dt, g = set("Gravity");
+    float thr, yaw, pitch, roll, thrust = 0.f, up[3], dt, g = set("Gravity");
     static const float Y[3] = {0.f, 1.f, 0.f};
     LARGE_INTEGER now;
     Quat cq;
-    int i;
-    float tilt;
+    int i, autop = 0;
+    float tilt, manual, P[3], V[3], F[3];
 
     QueryPerformanceCounter(&now);
     photo_seen = now.QuadPart;
@@ -221,6 +309,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
         D.log_t = 0.f;
         D.s_thr = D.s_yaw = D.s_pitch = D.s_roll = 0.f;
         D.was_acro = -1;
+        D.last_mode = -1;
         say("drone on at %.1f %.1f %.1f", pos[0], pos[1], pos[2]);
     } else {
         /* steps come in pairs per frame (TickCount 2): the mean gap between calls is the real step */
@@ -241,7 +330,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
             thr = (float)(key('R') - key('F'));   /* Space takes the photo, Ctrl opens the effects */
             pitch = (float)(key('Z') - key('S'));
             roll = (float)(key('D') - key('Q'));
-            yaw = (float)(key('E') - key('A')) + clampf(in[3], -1.f, 1.f);
+            yaw = (float)(key('E') - key('A'));
         }
         if (xinput_get && xinput_get(0, &xs) == ERROR_SUCCESS) {
             thr += stick(xs.Gamepad.sThumbLY);
@@ -249,6 +338,8 @@ static void __cdecl drone_pre(unsigned cam, float period)
             roll += stick(xs.Gamepad.sThumbRX);
             pitch += stick(xs.Gamepad.sThumbRY);
         }
+        manual = fabsf(thr) + fabsf(yaw) + fabsf(roll) + fabsf(pitch);   /* keys and sticks (not the mouse) */
+        if (pid == GetCurrentProcessId()) yaw += clampf(in[3], -1.f, 1.f);
         thr = clampf(thr, -1.f, 1.f) * set("SignThrottle");
         yaw = clampf(yaw, -1.f, 1.f) * set("SignYaw");
         roll = clampf(roll, -1.f, 1.f) * set("SignRoll");
@@ -267,7 +358,57 @@ static void __cdecl drone_pre(unsigned cam, float period)
         if (a > D.in_max[i]) D.in_max[i] = a;
     }
 
-    if (acro != D.was_acro) {          /* heading of the body's forward axis (local z) when angle mode takes over */
+    /* autopilot: where the drone should be next to the target car; the thrust and tilt that take it there; the
+       same physics below. Any key or stick: back to manual. */
+    if (auto_mode && manual > 0.3f) auto_mode = 0;
+    if (auto_mode != D.last_mode || target != D.last_target) {
+        say("autopilot: %s, car %d%s", MODE_NAME[auto_mode], target, target == 0 ? " (player)" : "");
+        if (auto_mode == 2 && vehicle(target, P, V, F)) D.orbit = atan2f(pos[0] - P[0], pos[2] - P[2]);
+        D.last_mode = auto_mode;
+        D.last_target = target;
+        D.was_acro = -1;                   /* back in manual: angle mode takes the heading again */
+    }
+    if (auto_mode && vehicle(target, P, V, F)) {
+        float Dp[3], T[3], th, maxh, mag, L[3], u[3], fw[3], r[3], tw = set("ThrustToWeight") * g;
+        autop = 1;
+        if (auto_mode == 1) {
+            for (i = 0; i < 3; i++) Dp[i] = P[i] - F[i] * set("ChaseDist");
+            Dp[1] += set("ChaseHeight");
+        } else if (auto_mode == 2) {
+            D.orbit += set("OrbitSpeed") * 0.0174533f * dt;
+            Dp[0] = P[0] + sinf(D.orbit) * set("OrbitRadius");
+            Dp[2] = P[2] + cosf(D.orbit) * set("OrbitRadius");
+            Dp[1] = P[1] + set("OrbitHeight");
+        } else {
+            for (i = 0; i < 3; i++) Dp[i] = P[i] - F[i] * set("TopBack");
+            Dp[1] += set("TopHeight");
+        }
+        for (i = 0; i < 3; i++) {   /* wanted velocity = the car's + a pull to the spot; acceleration to get it */
+            float vdes = V[i] + clampf((Dp[i] - pos[i]) * set("AutoKp"), -40.f, 40.f);
+            T[i] = (vdes - D.v[i]) * set("AutoKv") + D.v[i] * set("Drag");
+        }
+        T[1] += g;
+        if (T[1] < 0.2f * g) T[1] = 0.2f * g;
+        th = sqrtf(T[0] * T[0] + T[2] * T[2]);
+        maxh = T[1] * tanf(set("AutoMaxTilt") * 0.0174533f);
+        if (th > maxh) { T[0] *= maxh / th; T[2] *= maxh / th; }
+        mag = sqrtf(T[0] * T[0] + T[1] * T[1] + T[2] * T[2]);
+        for (i = 0; i < 3; i++) u[i] = T[i] / mag;
+        L[0] = P[0] - pos[0]; L[1] = 0.f; L[2] = P[2] - pos[2];   /* nose towards the car */
+        if (L[0] * L[0] + L[2] * L[2] < 1.f) { L[0] = F[0]; L[2] = F[2]; }
+        th = L[0] * u[0] + L[1] * u[1] + L[2] * u[2];
+        for (i = 0; i < 3; i++) fw[i] = L[i] - u[i] * th;
+        unit(fw);
+        cross(u, fw, r);
+        unit(r);
+        cross(r, u, fw);
+        D.body = qease(D.body, qbasis(r, u, fw), clampf(set("AutoLevel") * dt, 0.f, 1.f));
+        if (D.crash_left > 0.f) { D.crash_left -= dt; thrust = 0.f; }
+        else thrust = mag < tw ? mag : tw;
+    }
+
+    if (autop) ;
+    else if (acro != D.was_acro) {          /* heading of the body's forward axis (local z) when angle mode takes over */
         static const float Z[3] = {0.f, 0.f, 1.f};
         float fwd[3];
         qrot(D.body, Z, fwd);
@@ -275,7 +416,8 @@ static void __cdecl drone_pre(unsigned cam, float period)
         D.was_acro = acro;
         say("mode %s", acro ? "acro" : "angle");
     }
-    if (acro) {   /* body rates, local axes (x pitch, z roll, y yaw) */
+    if (autop) ;
+    else if (acro) {   /* body rates, local axes (x pitch, z roll, y yaw) */
         D.body = qmul(D.body, qaxis(1.f, 0.f, 0.f, pitch * set("PitchRate") * 0.0174533f * dt));
         D.body = qmul(D.body, qaxis(0.f, 0.f, 1.f, -roll * set("RollRate") * 0.0174533f * dt));
         D.body = qmul(D.body, qaxis(0.f, 1.f, 0.f, yaw * set("YawRate") * 0.0174533f * dt));
@@ -293,15 +435,30 @@ static void __cdecl drone_pre(unsigned cam, float period)
     D.body = qnorm(D.body);
 
     /* thrust along the body up axis: centred stick = hover */
-    if (D.crash_left > 0.f) { D.crash_left -= dt; thrust = 0.f; }
+    if (autop) ;
+    else if (D.crash_left > 0.f) { D.crash_left -= dt; thrust = 0.f; }
     else thrust = g * (thr >= 0.f ? 1.f + (set("ThrustToWeight") - 1.f) * thr : 1.f + thr);
     qrot(D.body, Y, up);
     for (i = 0; i < 3; i++) D.v[i] += (up[i] * thrust - D.v[i] * set("Drag")) * dt;
     D.v[1] -= g * dt;
 
     /* camera = body tilted up, wide angle; velocity in game-step units (the game integrates with its own period) */
-    tilt = set(acro ? "CamTilt" : "CamTiltAngle") * set("SignTilt") * 0.0174533f;
-    cq = qnorm(qmul(D.body, qaxis(1.f, 0.f, 0.f, -tilt)));
+    if (autop) {   /* camera on the car (a little ahead), rolled with part of the drone's bank */
+        static const float X[3] = {1.f, 0.f, 0.f};
+        float f3[3], r3[3], u3[3], br[3];
+        for (i = 0; i < 3; i++) f3[i] = P[i] + V[i] * 0.15f - pos[i];
+        f3[1] += 0.5f;
+        unit(f3);
+        cross(Y, f3, r3);
+        unit(r3);
+        cross(f3, r3, u3);
+        qrot(D.body, X, br);
+        cq = qmul(qbasis(r3, u3, f3), qaxis(0.f, 0.f, 1.f, asinf(clampf(br[1], -1.f, 1.f)) * set("BankCam") * set("SignBank")));
+        cq = qnorm(cq);
+    } else {
+        tilt = set(acro ? "CamTilt" : "CamTiltAngle") * set("SignTilt") * 0.0174533f;
+        cq = qnorm(qmul(D.body, qaxis(1.f, 0.f, 0.f, -tilt)));
+    }
     orient[0] = orient2[0] = -cq.x; orient[1] = orient2[1] = -cq.y;   /* the game's convention: conj */
     orient[2] = orient2[2] = -cq.z; orient[3] = orient2[3] = cq.w;
     *fov = set("DroneFov") * 0.0174533f;
@@ -408,7 +565,7 @@ static __declspec(naked) void stub_post(void)
 static const unsigned char ORIG_PRE[5] = {0xE8, 0x49, 0xF3, 0xFF, 0xFF};
 static const unsigned char ORIG_POST[5] = {0xF3, 0x0F, 0x10, 0x5D, 0x08};
 
-static int patch_call(unsigned addr, const unsigned char *orig, int len, void *target)
+static int patch_call(unsigned addr, const unsigned char *orig, int len, void *dest)
 {
     unsigned char *site = (unsigned char *)(size_t)addr;
     DWORD old;
@@ -416,7 +573,7 @@ static int patch_call(unsigned addr, const unsigned char *orig, int len, void *t
     if (IsBadReadPtr(site, len) || memcmp(site, orig, len)) { say("bytes at 0x%X not the expected ones: NOT patched", addr); return 0; }
     if (!VirtualProtect(site, len, PAGE_EXECUTE_READWRITE, &old)) { say("VirtualProtect failed at 0x%X", addr); return 0; }
     site[0] = 0xE8;
-    *(int *)(site + 1) = (int)((unsigned char *)target - (site + 5));
+    *(int *)(site + 1) = (int)((unsigned char *)dest - (site + 5));
     for (i = 5; i < len; i++) site[i] = 0x90;
     VirtualProtect(site, len, old, &old);
     FlushInstructionCache(GetCurrentProcess(), site, len);
@@ -435,6 +592,7 @@ static DWORD WINAPI worker(LPVOID p)
 {
     unsigned i, tries;
     int key = (int)set("DroneKey"), mkey = (int)set("ModeKey"), was_down = 0, was_mdown = 0;
+    int tkey = (int)set("TargetKey"), akey = (int)set("AutoKey"), was_t = 0, was_a = 0;
     (void)p;
     for (tries = 0; tries < 600; tries++) {   /* up to 60 s: the exe's static constructors may not have run yet */
         for (i = 0; i < NVARS && built(&vars[i]); i++) ;
@@ -477,6 +635,15 @@ static DWORD WINAPI worker(LPVOID p)
         if (!photo && drone_on != (set("Drone") != 0.f) && now.QuadPart - armed > 3 * freq.QuadPart)
             drone_on = set("Drone") != 0.f;      /* photo mode closed: the menu's photo mode is back to normal */
         if (mdown && !was_mdown) acro = !acro;
+        {   /* T: next car of the race list, Y: next autopilot mode (photo mode open only) */
+            int t = front && photo && (GetAsyncKeyState(tkey) & 0x8000), a = front && photo && (GetAsyncKeyState(akey) & 0x8000);
+            float P[3], V[3], F[3];
+            int n;
+            if (t && !was_t && (n = vehicle(0, P, V, F)) > 0) target = (target + 1) % n;
+            if (a && !was_a) auto_mode = (auto_mode + 1) % 4;
+            was_t = t;
+            was_a = a;
+        }
         was_down = down;
         was_mdown = mdown;
     }

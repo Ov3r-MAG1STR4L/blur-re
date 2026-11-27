@@ -264,6 +264,14 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     HUD = `GoScreen` vers le mode photo ; depuis le mode photo = retour au HUD puis, 2 images plus tard, UnPause +
     `Camera_UseInGame`. `photocam.dll` arme le drone sur la même touche hors mode photo ; la photo du menu pause
     redevient normale (`Drone=0`) une fois le mode photo fermé.
+  - Constaté (utilisateur, 2026-11-27) : en LAN la course continue pendant le mode photo (sauf F10).
+  - **Pilote automatique (2026-11-27, construit, pas testé en jeu)** : T = voiture suivante de la liste de course
+    (celle de `b2gravity` : `[[[[0x11AA04C]+0xC90]+0x30]+0xA10]`, 0 = joueur ; position +0x130, vitesse +0x13C, AZ
+    +0xE4), Y = mode (manuel, poursuite, orbite, survol). Le point visé (derrière / autour / au-dessus) donne une
+    vitesse voulue (celle de la voiture + rappel `AutoKp`), d'où la poussée et l'inclinaison nécessaires
+    (`AutoKv`, inclinaison max `AutoMaxTilt`) ; le corps du drone s'y oriente (`AutoLevel`), la même physique vole.
+    Caméra : visée sur la voiture, une part de l'inclinaison du drone en roulis (`BankCam`). Toute touche du drone
+    ou stick = retour au manuel. `natif/photocam/test_drone.c` : 17 vérifications des quaternions et des sens.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**
