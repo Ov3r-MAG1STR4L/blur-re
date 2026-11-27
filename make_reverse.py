@@ -13,7 +13,7 @@ and AMAX plugins from mod_static/ (ai19: Max AI menu up to 19), enabled in the c
 The game folder rules (pak before loose files, header of .bpr...) are in docs/CONNAISSANCES.md.
 usage: make_reverse.py OUT_DIR [--routes-only]
 """
-import collections, json, os, struct, sys
+import collections, json, math, os, struct, sys
 import numpy as np
 from PIL import Image
 import addramp, aidreverse, camcycle, maplock, blurbpr, blurloc, bluripf, blurroute, gridreverse, thumbreverse
@@ -117,7 +117,7 @@ ROUTES = [
          grid=dict(loop=True), gates=None, branches=True),        # 2026-11-27: shortcuts back (was main_only)
     dict(orig="USA_NY_Dumbo_3", new="USA_NY_Dumbo_3R", index=None, hash=0xFFFF0040,
          loc="CRN_NY_DUMBO_4",                   # "East River Run" / "Course sur l'East River", unused dev route name
-         grid=dict(loop=True), gates=None, main_only=True),
+         grid=dict(loop=True), gates=None, branches=True),        # 2026-11-27: shortcuts back (was main_only)
 ]
 
 # Reverse every other playable route without a jump on its main loop. Routes with jump-only shortcuts keep the
@@ -162,6 +162,11 @@ KEEP_BRANCHES = {"JPN_Tokyo_Shutoko_2", "JPN_Tokyo_Shutoko_4"}
 # 2026-11-27 (player: AI on every reachable path, mind jumps and barriers): the other routes get branches=True
 # (load_aid). Barriers near shortcuts are roadside rails (both ways); the only one-way shortcut is LA River's jump.
 JUMPS = {"Altjump", "Junctionjump"}
+SUB_BRANCH_M = 15.0      # a sub-branch whose two ends are this close to the main loop is joined to the loop
+# LAN pack (player's tests 2026-11-27): Brooklyn Tour reverses with nothing added (its ramp is not needed),
+# Manhattan View does not
+LAN_EXCLUDE = {"USA_NY_Dumbo2R"}
+LAN_NO_OBJECTS = {"USA_NY_Dumbo_3R"}
 for i, (orig, new, loc) in enumerate(EXTRA_ROUTES):
     if new in EXCLUDED:
         continue
@@ -206,6 +211,13 @@ def load_aid(path, drop=(), main_only=False, branches=False):
     d = blurroute.parse(open(path, "rb").read(), raw=True)
     if branches:
         main_name = aidreverse.roles(d)["main"]["name"]
+        main_c = aidreverse._centres(aidreverse.roles(d)["main"]["nodes"])
+        secs = {b["name"]: b for b in d["sections"]}
+        for j in d["junctions"]:   # a shortcut off a shortcut with both ends by the loop: off the loop instead
+            if j["from"] != main_name and j["to"] in secs:   # (City Breach AltTwo, 8 m / 1 m: player 2026-11-27)
+                bc = aidreverse._centres(secs[j["to"]]["nodes"])
+                if all(min(math.dist(p, q) for q in main_c) < SUB_BRANCH_M for p in (bc[0], bc[-1])):
+                    j["from"] = main_name
         drop = set(drop) | JUMPS | {j["name"] for j in d["junctions"] if j["from"] != main_name}
         reach = {j["to"] for j in d["junctions"] if j["name"] not in drop}
         drop.update(s["name"] for s in d["sections"]
@@ -332,7 +344,10 @@ def reversed_maps_tile(m, slot_of, amax_hash):
 
 def main(out, routes_only=False, lan=False):
     if lan:        # LAN pack: only the reverses that add nothing to the level (no walls / ramps)
-        ROUTES[:] = [r for r in ROUTES if r["new"] not in WALLS and r["new"] not in RAMPS]
+        for k in LAN_NO_OBJECTS:
+            RAMPS.pop(k, None)
+            WALLS.pop(k, None)
+        ROUTES[:] = [r for r in ROUTES if r["new"] not in WALLS and r["new"] not in RAMPS and r["new"] not in LAN_EXCLUDE]
     routes_json_all = json.load(open(os.path.join(E, "xt_json", "amax.json")))
     routes_json = routes_json_all["Route"]
     xt = os.path.join(out, "gamedata", "xt")

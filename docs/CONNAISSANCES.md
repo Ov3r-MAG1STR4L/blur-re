@@ -279,6 +279,16 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     pris (pas de virage coupé à travers un mur, suit les dérapages). Pilote auto plus puissant pour les voitures
     lancées : `AutoThrust` 5 g, `AutoDrag` 0,1, inclinaison 70°. Test : 20 vérifications (trace comprise).
     Stabilisé ↔ acro (« drone normal / pro ») : F7.
+- **Essai des reverses du pack LAN (utilisateur, 2026-11-27)** : spawn et IA bons partout sauf :
+  - City Breach (Oval 1 R) : un chemin pas pris = `AltTwo`, jonction partant d'`AltOne` (retirée par prudence) ;
+    ses deux bouts sont à 8 m / 1 m de la boucle : rattaché à la boucle (`SUB_BRANCH_M` 15 m ; River `avoidone`
+    23 m et Sausalito 2 `EdgeRoute` 37 m restent retirés). Inversion vérifiée hors jeu.
+  - Speedway (Oval 2 R) : un chemin possible pas pris, les IA tentent un chemin impossible ; The Money Run
+    (Downtown 1 R) : un chemin secondaire pas utilisé. Chemins à identifier avec l'utilisateur (cartes
+    `captures/reverse_ia/`).
+  - New York : Brooklyn Tour (Dumbo 3) se joue à l'envers **sans rien ajouter** (sa rampe n'est pas utile),
+    Manhattan View (Dumbo 2) non. Pack LAN : `USA_NY_Dumbo_3R` sans objet (`LAN_NO_OBJECTS`, raccourcis rendus),
+    `USA_NY_Dumbo2R` retirée (`LAN_EXCLUDE`).
   - **v3, disposition de l'utilisateur (2026-11-27, pas testée en jeu)** : une touche = une action. Y = modes de
     suivi on / off ; pendant ce temps 1..9, 0 (rangée du haut, AZERTY & é " ' ( - è _ ç à) = mode, et les touches de
     vol règlent le mode en direct : Z / S distance, R / F hauteur, Q / D décalage (orbite, spirale : vitesse),
