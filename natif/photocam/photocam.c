@@ -49,13 +49,18 @@ static Set sets[] = {
     {"Gravity", 9.81f},           /* m/s2 */
     {"ThrustToWeight", 3.f},      /* full throttle = 3 g; stick centred = hover, stick down = no thrust */
     {"Drag", 0.30f},              /* 1/s (linear): top speed about (ThrustToWeight - 1) * g / Drag */
-    {"PitchRate", 400.f},         /* deg/s at full input */
-    {"RollRate", 500.f},
-    {"YawRate", 250.f},
+    {"Acro", 0.f},                /* 0 = angle mode (self-levelling, tilt up to MaxAngle), 1 = acro (rates, flips) */
+    {"ModeKey", 118.f},           /* angle / acro switch: 118 = F7 */
+    {"MaxAngle", 40.f},           /* angle mode: tilt at full input, deg */
+    {"Level", 6.f},               /* angle mode: how fast the drone reaches the asked tilt, 1/s */
+    {"Smooth", 0.12f},            /* input smoothing, s (keyboard and mouse inputs are all-or-nothing) */
+    {"PitchRate", 300.f},         /* acro: deg/s at full input */
+    {"RollRate", 350.f},
+    {"YawRate", 180.f},           /* both modes */
     {"CamTilt", 25.f},            /* camera tilted up from the drone body, deg */
     {"DroneFov", 110.f},          /* deg */
     {"Bounce", 0.3f},             /* share of the impact given back by a wall */
-    {"CrashSpeed", 12.f},         /* m/s lost in one hit: crash */
+    {"CrashSpeed", 20.f},         /* m/s lost in one hit: crash */
     {"CrashTime", 1.5f},          /* s without thrust after a crash */
     {"SignThrottle", 1.f}, {"SignYaw", 1.f}, {"SignPitch", 1.f}, {"SignRoll", 1.f}, {"SignTilt", 1.f},
 };
@@ -140,7 +145,7 @@ static void qrot(Quat q, const float v[3], float out[3])   /* v' = q v q* */
 }
 
 /* ---- drone state (game thread only, except drone_on) ---- */
-static volatile int drone_on = 1;
+static volatile int drone_on = 1, acro = 0;
 static struct {
     int active;
     unsigned cam;
@@ -151,6 +156,9 @@ static struct {
     float pre_v[3];      /* game-step velocity we gave before the collision code */
     LARGE_INTEGER last;
     float dt_avg, log_t, in_max[5];
+    float s_thr, s_yaw, s_pitch, s_roll;   /* smoothed inputs */
+    float heading;                          /* angle mode: yaw angle, rad */
+    int was_acro;
 } D;
 static LARGE_INTEGER freq;
 
@@ -180,6 +188,8 @@ static void __cdecl drone_pre(unsigned cam, float period)
         D.crash_left = 0.f;
         D.dt_avg = period;
         D.log_t = 0.f;
+        D.s_thr = D.s_yaw = D.s_pitch = D.s_roll = 0.f;
+        D.was_acro = -1;
         say("drone on at %.1f %.1f %.1f", pos[0], pos[1], pos[2]);
     } else {
         /* steps come in pairs per frame (TickCount 2): the mean gap between calls is the real step */
@@ -195,15 +205,42 @@ static void __cdecl drone_pre(unsigned cam, float period)
     yaw = in[0] * set("SignYaw");
     roll = in[3] * set("SignRoll");
     pitch = in[4] * set("SignPitch");
+    {   /* all-or-nothing keys and mouse: first-order smoothing */
+        float k = clampf(dt / (set("Smooth") > 0.001f ? set("Smooth") : 0.001f), 0.f, 1.f);
+        D.s_thr += (thr - D.s_thr) * k;
+        D.s_yaw += (yaw - D.s_yaw) * k;
+        D.s_pitch += (clampf(pitch, -3.f, 3.f) - D.s_pitch) * k;
+        D.s_roll += (clampf(roll, -3.f, 3.f) - D.s_roll) * k;
+        thr = D.s_thr; yaw = D.s_yaw; pitch = D.s_pitch; roll = D.s_roll;
+    }
     for (i = 0; i < 5; i++) {
         float a = fabsf(i == 0 ? in[0] : i == 1 ? in[2] : i == 2 ? in[3] : i == 3 ? in[4] : in[7]);
         if (a > D.in_max[i]) D.in_max[i] = a;
     }
 
-    /* acro: body rates, local axes (x pitch, z roll, y yaw) */
-    D.body = qmul(D.body, qaxis(1.f, 0.f, 0.f, pitch * set("PitchRate") * 0.0174533f * dt));
-    D.body = qmul(D.body, qaxis(0.f, 0.f, 1.f, -roll * set("RollRate") * 0.0174533f * dt));
-    D.body = qmul(D.body, qaxis(0.f, 1.f, 0.f, yaw * set("YawRate") * 0.0174533f * dt));
+    if (acro != D.was_acro) {          /* heading of the body's forward axis (local z) when angle mode takes over */
+        static const float Z[3] = {0.f, 0.f, 1.f};
+        float fwd[3];
+        qrot(D.body, Z, fwd);
+        D.heading = atan2f(fwd[0], fwd[2]);
+        D.was_acro = acro;
+        say("mode %s", acro ? "acro" : "angle");
+    }
+    if (acro) {   /* body rates, local axes (x pitch, z roll, y yaw) */
+        D.body = qmul(D.body, qaxis(1.f, 0.f, 0.f, pitch * set("PitchRate") * 0.0174533f * dt));
+        D.body = qmul(D.body, qaxis(0.f, 0.f, 1.f, -roll * set("RollRate") * 0.0174533f * dt));
+        D.body = qmul(D.body, qaxis(0.f, 1.f, 0.f, yaw * set("YawRate") * 0.0174533f * dt));
+    } else {      /* angle: heading turns at YawRate, tilt asked by the sticks, body eases towards it */
+        float a = set("MaxAngle") * 0.0174533f, k = clampf(set("Level") * dt, 0.f, 1.f), d;
+        Quat t;
+        D.heading += yaw * set("YawRate") * 0.0174533f * dt;
+        t = qmul(qaxis(0.f, 1.f, 0.f, D.heading), qaxis(1.f, 0.f, 0.f, clampf(pitch, -1.f, 1.f) * a));
+        t = qmul(t, qaxis(0.f, 0.f, 1.f, -clampf(roll, -1.f, 1.f) * a));
+        d = D.body.x * t.x + D.body.y * t.y + D.body.z * t.z + D.body.w * t.w;
+        if (d < 0.f) { t.x = -t.x; t.y = -t.y; t.z = -t.z; t.w = -t.w; }
+        D.body.x += (t.x - D.body.x) * k; D.body.y += (t.y - D.body.y) * k;
+        D.body.z += (t.z - D.body.z) * k; D.body.w += (t.w - D.body.w) * k;
+    }
     D.body = qnorm(D.body);
 
     /* thrust along the body up axis: centred stick = hover */
@@ -348,7 +385,7 @@ static int built(const Var *v)   /* object constructed (vtable is set last) and 
 static DWORD WINAPI worker(LPVOID p)
 {
     unsigned i, tries;
-    int key = (int)set("DroneKey"), was_down = 0;
+    int key = (int)set("DroneKey"), mkey = (int)set("ModeKey"), was_down = 0, was_mdown = 0;
     (void)p;
     for (tries = 0; tries < 600; tries++) {   /* up to 60 s: the exe's static constructors may not have run yet */
         for (i = 0; i < NVARS && built(&vars[i]); i++) ;
@@ -373,15 +410,19 @@ static DWORD WINAPI worker(LPVOID p)
     say("drone %s; key %d switches drone / photo camera", drone_on ? "on" : "off", key);
     for (;;) {
         DWORD pid = 0;
-        int down;
+        int down, mdown, front;
         Sleep(30);
         GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-        down = pid == GetCurrentProcessId() && (GetAsyncKeyState(key) & 0x8000);
+        front = pid == GetCurrentProcessId();
+        down = front && (GetAsyncKeyState(key) & 0x8000);
+        mdown = front && (GetAsyncKeyState(mkey) & 0x8000);
         if (down && !was_down) {
             drone_on = !drone_on;
             say("drone %s", drone_on ? "on" : "off");
         }
+        if (mdown && !was_mdown) acro = !acro;
         was_down = down;
+        was_mdown = mdown;
     }
 }
 
@@ -403,6 +444,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r)
         QueryPerformanceFrequency(&freq);
         load_config();
         drone_on = set("Drone") != 0.f;
+        acro = set("Acro") != 0.f;
         t = CreateThread(NULL, 0, worker, NULL, 0, NULL);
         if (t) CloseHandle(t);
     }

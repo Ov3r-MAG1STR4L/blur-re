@@ -242,6 +242,11 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
   droite = lacet ; stick droit = tangage / roulis ; au clavier les touches de déplacement de la caméra photo et la
   souris. Sens à régler en jeu (`Sign*`). F8 = drone / caméra photo normale. Journal : vitesse, hauteur, gaz,
   valeurs max des commandes toutes les 2 s.
+  - **1er vol (2026-11-27, Confirmé : ça vole, « assez bordélique »)** : journal = toutes les commandes clavier et
+    souris arrivent à 0 ou 1 (souris saturée par le jeu), 13 crashs à 45-70 km/h perdus (seuil 43 km/h trop bas),
+    pointes à 238 km/h, pas réel 1/120 s (60 i/s, 2 pas par image). Ajouts : lissage des commandes (`Smooth`),
+    mode stabilisé par défaut (`Acro=0` : inclinaison demandée jusqu'à `MaxAngle`, retour à plat, cap tenu à part),
+    F7 = angle / acro, `CrashSpeed` 20 m/s, rotations acro 300 / 350 / 180 °/s. À réessayer.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**

@@ -24,17 +24,28 @@ ThrustToWeight=3
 # full throttle = 3 g. Centred stick (no key) = hover, stick down = engines off
 Drag=0.3
 # air drag: top speed about (ThrustToWeight - 1) x 9.81 / Drag m/s
-PitchRate=400
-# degrees per second at full input
-RollRate=500
-YawRate=250
+Acro=0
+# 0 = angle mode (self-levelling: the drone tilts up to MaxAngle and comes back level), 1 = acro (flips)
+ModeKey=118
+# angle / acro switch in flight (118 = F7)
+MaxAngle=40
+# angle mode: tilt at full input, degrees
+Level=6
+# angle mode: how fast the drone reaches the asked tilt (higher = snappier)
+Smooth=0.12
+# input smoothing in seconds (0.05 = sharp, 0.3 = very soft)
+PitchRate=300
+# acro: degrees per second at full input
+RollRate=350
+YawRate=180
+# turn rate, both modes
 CamTilt=25
 # camera tilted up from the drone, degrees
 DroneFov=110
 # degrees
 Bounce=0.3
 # 0 = walls absorb the hit, 1 = full rebound
-CrashSpeed=12
+CrashSpeed=20
 # m/s lost in one hit = crash (engines cut)
 CrashTime=1.5
 # seconds without engines after a crash
