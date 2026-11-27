@@ -187,6 +187,11 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
   `for i = 2, 18 do UIButtons.AddItem(GUI.ai_padding_id, i, "GAME_NUM_" .. i, true) end`. Sans toucher l'exe :
   plugin AMAX `ai19` (dans `mod_static/`) qui enveloppe `UIButtons.AddItem` et ajoute 19 après 18. **Confirmé en jeu :
   19 IA, 20 voitures.**
+- **Mode photo bloqué en écran partagé et en course réseau** (2026-11-27, lu dans `Screens\Ingame\Paused.lua`, Init) :
+  si `IsSplitScreen()`, `UIEnums.RwGameBranch.Photo` va dans `GUI.locked_table` puis `UIButtons.ChangeText(..., UIText.MP_SS_RETRY)` ;
+  sinon si `IsNetworkRace()`, Photo et Retry sont verrouillés. `PhotoMode.lua` ne teste pas l'écran partagé (caméra
+  native `StartPhotoCam`). Plugin `photoss` (`mod_static`) : enveloppe `UIButtons.ChangeText` et retire Photo juste
+  après l'appel `MP_SS_RETRY`. **Construit, pas testé en jeu** (deux vues : comportement de la caméra inconnu).
 - Plugin AMAX `laps` : met aussi `point_to_point = false` pour `JPN_MHaruna_1` (tours sur Haruna).
 - `gamedata_boot.pak` n'est **pas ouvert** en jeu normal : le `multiplayer.bin` utilisé est celui de `gamedata.pak`.
 - Fichiers ouverts au démarrage : `boot.pak`, `root.pak`, `root_streaming.pak`, `shaders-speed.pak`,
