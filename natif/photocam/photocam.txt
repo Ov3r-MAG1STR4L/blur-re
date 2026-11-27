@@ -15,10 +15,10 @@ CameraRadius=0.5
 DebugKeyCombos=1
 # [0] dev key combos: F10 freezes the game
 # --- FPV drone (photo mode) ---
-Drone=1
-# 1 = the photo mode opens as a drone
-DroneKey=119
-# drone / photo camera switch (virtual-key code: 119 = F8, 118 = F7, 45 = Insert)
+Drone=0
+# 1 = the photo mode of the pause menu is a drone too (0 = normal photo)
+DroneKey=71
+# race <-> drone (virtual-key code, 71 = G). Must match DRONE_KEY in the photoss plugin
 Gravity=9.81
 ThrustToWeight=3
 # full throttle = 3 g. Centred stick (no key) = hover, stick down = engines off

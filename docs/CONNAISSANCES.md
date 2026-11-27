@@ -257,6 +257,13 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
   - **En jeu (2026-11-27)** : « c'est mieux ». Espace prend la photo dans le mode photo (Entrée aussi, Ctrl = effets,
     Échap = retour) : gaz passés sur R / F. Caméra trop levée à l'arrêt : `CamTilt` (25°) seulement en acro,
     `CamTiltAngle` 0° en mode stabilisé.
+  - **Touche G = course ↔ drone (2026-11-27, construit, pas testé en jeu)** : d'après `Paused.lua` (source), la pause
+    ouvre le mode photo par `UIScreen.SetNextScreen("Ingame\PhotoMode.lua")` (son Init envoie `Pause` et
+    `Amax.StartPhotoCam`) et reprend la course par `GoScreen("Ingame\HUD.lua")`, puis à sa fin
+    `Amax.SendMessage(GameFlowMessage.UnPause)` et `Camera_UseInGame()`. Plugin `photoss` v0.4 : `CMN_G` depuis le
+    HUD = `GoScreen` vers le mode photo ; depuis le mode photo = retour au HUD puis, 2 images plus tard, UnPause +
+    `Camera_UseInGame`. `photocam.dll` arme le drone sur la même touche hors mode photo ; la photo du menu pause
+    redevient normale (`Drone=0`) une fois le mode photo fermé.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**

@@ -52,8 +52,9 @@ static Var vars[] = {   /* objects found from their constructor calls (mov ecx, 
 /* drone settings (photocam.txt) */
 typedef struct { const char *key; float value; } Set;
 static Set sets[] = {
-    {"Drone", 1.f},               /* drone on when the photo mode opens (DroneKey switches drone / photo camera) */
-    {"DroneKey", 119.f},          /* Windows virtual-key code: 119 = F8 */
+    {"Drone", 0.f},               /* 1 = the photo mode of the pause menu is a drone too */
+    {"DroneKey", 71.f},           /* virtual-key code (71 = G): in a race, straight to the drone (plugin photoss opens the
+                                     photo mode on the same key, CMN_G); in flight, back to the race */
     {"Gravity", 9.81f},           /* m/s2 */
     {"ThrustToWeight", 3.f},      /* full throttle = 3 g; stick centred = hover, stick down = no thrust */
     {"Drag", 0.30f},              /* 1/s (linear): top speed about (ThrustToWeight - 1) * g / Drag */
@@ -154,7 +155,8 @@ static void qrot(Quat q, const float v[3], float out[3])   /* v' = q v q* */
 }
 
 /* ---- drone state (game thread only, except drone_on) ---- */
-static volatile int drone_on = 1, acro = 0;
+static volatile int drone_on = 0, acro = 0;
+static volatile LONGLONG photo_seen;   /* last photo-camera step (QPC): photo mode open if recent */
 static struct {
     int active;
     unsigned cam;
@@ -206,6 +208,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
     float tilt;
 
     QueryPerformanceCounter(&now);
+    photo_seen = now.QuadPart;
     if (!drone_on) { D.active = 0; return; }
     if (!D.active || D.cam != cam || (now.QuadPart - D.last.QuadPart) > freq.QuadPart / 2) {
         D.active = 1;
@@ -453,19 +456,26 @@ static DWORD WINAPI worker(LPVOID p)
     }
     if (!patch_call(0x4119F2, ORIG_PRE, 5, stub_pre)) return 0;
     if (!patch_call(0x411A13, ORIG_POST, 5, stub_post)) return 0;
-    say("drone %s; key %d switches drone / photo camera", drone_on ? "on" : "off", key);
+    say("menu photo: %s; key %d = race <-> drone", set("Drone") != 0.f ? "drone" : "normal", key);
     for (;;) {
         DWORD pid = 0;
-        int down, mdown, front;
+        int down, mdown, front, photo;
+        LARGE_INTEGER now;
+        static LONGLONG armed;
         Sleep(30);
+        QueryPerformanceCounter(&now);
+        photo = now.QuadPart - photo_seen < freq.QuadPart / 2;
         GetWindowThreadProcessId(GetForegroundWindow(), &pid);
         front = pid == GetCurrentProcessId();
         down = front && (GetAsyncKeyState(key) & 0x8000);
         mdown = front && (GetAsyncKeyState(mkey) & 0x8000);
-        if (down && !was_down) {
-            drone_on = !drone_on;
-            say("drone %s", drone_on ? "on" : "off");
+        if (down && !was_down && !photo) {        /* the plugin opens the photo mode: it will be the drone */
+            drone_on = 1;
+            armed = now.QuadPart;
+            say("drone armed");
         }
+        if (!photo && drone_on != (set("Drone") != 0.f) && now.QuadPart - armed > 3 * freq.QuadPart)
+            drone_on = set("Drone") != 0.f;      /* photo mode closed: the menu's photo mode is back to normal */
         if (mdown && !was_mdown) acro = !acro;
         was_down = down;
         was_mdown = mdown;
