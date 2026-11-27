@@ -10,7 +10,7 @@ local M = {
 	info = {
 		name = "PhotoSS",
 		description = "Photo mode in split screen and LAN races, H hides the interface, G race <-> drone",
-		version = 0.4,
+		version = 0.5,
 	},
 }
 
@@ -43,7 +43,7 @@ end
 -- opens directly (PhotoMode.lua Init pauses the game and starts the photo camera, as from the pause menu); from the
 -- photo mode, back to the HUD, then what Paused.lua does when it resumes a race: UnPause message, Camera_UseInGame.
 local DRONE_KEY = "CMN_G"
-local screen, unpause_in = "", -1
+local screen, unpause_in, sound_in = "", -1, -1
 
 local function back_to_race()
 	pcall(GoScreen, "Ingame\\HUD.lua")
@@ -58,6 +58,14 @@ local function tick()
 		end
 		unpause_in = unpause_in - 1
 	end
+	-- drone opened with G: PhotoMode.lua's Init pauses the game, which also stops the game sound (2026-11-27);
+	-- a LAN race runs on anyway. Undone a few frames later so the drone flies with the game's sound.
+	if sound_in >= 0 then
+		if sound_in == 0 and screen == "ingame\\photomode.lua" and Amax and UIEnums then
+			pcall(Amax.SendMessage, UIEnums.GameFlowMessage.UnPause)
+		end
+		sound_in = sound_in - 1
+	end
 	if not (UIButtons and UIButtons.GetKeyInput) then return end
 	local ok, key = pcall(UIButtons.GetKeyInput)
 	key = ok and tostring(key or "") or ""
@@ -67,6 +75,7 @@ local function tick()
 		if key == DRONE_KEY then
 			if screen == "ingame\\hud.lua" then
 				pcall(GoScreen, "Ingame\\PhotoMode.lua")
+				sound_in = 3
 			elseif screen == "ingame\\photomode.lua" then
 				back_to_race()
 			end

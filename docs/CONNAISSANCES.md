@@ -312,6 +312,10 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     inclinaison du drone = accélération lissée sur 0,3 s, au plus `FollowTilt` 30° ; caméra = 25 % du roulis
     (`BankCam`). Collisions en suivi : annulées (`FollowCollision=0`, la caméra traverse les murs) ou glissement
     (=1), jamais de rebond ni de crash. Le pilotage manuel garde la vraie physique.
+  - **Son coupé en drone** (utilisateur, 2026-11-27) : `PhotoMode.lua` Init envoie `GameFlowMessage.Pause`, qui
+    coupe le son même en LAN (la course, elle, continue). `photoss` v0.5 : drone ouvert par G → `UnPause` 3 images
+    plus tard (si l'écran est toujours le mode photo). Pas testé : effets possibles d'UnPause dans le mode photo
+    (commandes de la voiture, course solo qui reprend derrière le drone).
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**
