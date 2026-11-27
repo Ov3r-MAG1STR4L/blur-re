@@ -65,18 +65,15 @@ Transition=0.8
 ResetKey=46
 # Delete: the current follow mode's live tuning back to default; Shift + Delete: every mode
 # seconds: camera, zoom and position glide when the mode, the car or manual / follow changes
-AutoThrust=5
-# autopilot thrust to weight (5 g: keeps up with a car flat out)
-AutoDrag=0.1
-AutoKp=1.5
-# how hard the drone pulls to its spot
-AutoKv=4
-# how fast it matches the car's speed
-AutoMaxTilt=70
-# degrees
+Stiffness=4
+# follow: how tightly the drone holds its spot (2 = soft, 4 = normal, 8 = glued)
+FollowTilt=30
+# follow: most the drone leans, degrees
+FollowCollision=0
+# follow: 0 = passes through walls, 1 = slides along them (never a crash while following)
 AutoLevel=10
-# how fast it tilts
-BankCam=0.6
+# how fast it leans
+BankCam=0.25
 # share of the drone's bank shown by the camera (0 = level horizon)
 SignBank=1
 # 1 or -1 if a control or the camera tilt goes the wrong way

@@ -78,10 +78,14 @@ static Set sets[] = {
                                                                    no Home / Page keys) */
     {"Transition", 0.8f},
     {"ResetKey", 46.f},                                       /* Delete: this mode's live tuning back to default; Shift: all */                                     /* s: camera, zoom and onboard position glide between modes */
-    {"AutoThrust", 5.f}, {"AutoDrag", 0.1f},                /* autopilot: thrust to weight, drag (fast cars) */
-    {"AutoKp", 1.5f}, {"AutoKv", 4.f},                       /* position / velocity gains, 1/s */
-    {"AutoMaxTilt", 70.f}, {"AutoLevel", 10.f},               /* deg, 1/s */
-    {"BankCam", 0.6f},                                       /* share of the drone's bank the camera shows */
+    /* follow modes move like a perfectly flown drone (2026-11-27: the thrust-limited autopilot lagged, overshot to
+       490 km/h, crashed 13 times and rocked): a critically damped spring to the spot, leaning with its smoothed
+       acceleration */
+    {"Stiffness", 4.f},                                      /* 1/s: higher = tighter follow (2 soft, 8 glued) */
+    {"FollowTilt", 30.f},                                    /* deg: most the drone leans while following */
+    {"FollowCollision", 0.f},                                /* 0 = passes through walls, 1 = slides along them */
+    {"AutoLevel", 10.f},                                     /* 1/s */
+    {"BankCam", 0.25f},                                      /* share of the drone's bank the camera shows */
     {"SignBank", 1.f},
     {"SignThrottle", 1.f}, {"SignYaw", 1.f}, {"SignPitch", 1.f}, {"SignRoll", 1.f}, {"SignTilt", 1.f},
 };
@@ -276,6 +280,8 @@ static struct {
     float orbit;          /* orbit angle, rad */
     float hold[3];        /* watch: the spot the drone keeps */
     int glued;            /* onboard: camera written on the car, no flight physics */
+    int follow;           /* follow mode this step: spring motion, no bounce / crash */
+    float kin_a[3], acc_f[3];   /* spring acceleration, its smoothed copy (the lean) */
     float glue_pos[3], car_r[3], car_u[3], car_f[3];
     float trans_left;     /* s left in a mode / car / manual change: camera, zoom and onboard spot glide */
     Quat cam_out;         /* camera written last step (body convention) */
@@ -519,6 +525,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
         for (i = 0; i < 3; i++) D.hold[i] = pos[i];
         D.last_mode = mode;
         D.last_target = target;
+        D.acc_f[0] = D.acc_f[1] = D.acc_f[2] = 0.f;
         D.was_acro = -1;                   /* back in manual: angle mode takes the heading again */
     }
     if (reset_req) {   /* Delete / Shift + Delete: defaults back, saved; the camera glides to them */
@@ -550,7 +557,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
     }
     if (mode && vehicle(target, P, V, F)) {
         const Mode *m = &modes[mode];
-        float Dp[3], T[3], th, maxh, mag, L[3], u[3], fw[3], r[3], tw = set("AutoThrust") * g, tdir[3], kp_gain = set("AutoKp");
+        float Dp[3], T[3], th, maxh, mag, L[3], u[3], fw[3], r[3], tdir[3];
         autop = 1;
         trail_add(P);
         for (i = 0; i < 3; i++) Q[i] = P[i];
@@ -591,14 +598,18 @@ static void __cdecl drone_pre(unsigned cam, float period)
             Dp[2] = P[2] + cosf(D.orbit) * rad;
             Dp[1] = P[1] + h;
         }
-        for (i = 0; i < 3; i++) {   /* wanted velocity = the car's + a pull to the spot; acceleration to get it */
-            float vdes = (mode == M_WATCH ? 0.f : V[i]) + clampf((Dp[i] - pos[i]) * kp_gain, -60.f, 60.f);
-            T[i] = (vdes - D.v[i]) * set("AutoKv") + D.v[i] * set("AutoDrag");
+        {   /* critically damped spring to the spot, the car's speed as the rest speed (watch: still) */
+            float w = set("Stiffness"), k = clampf(dt / 0.3f, 0.f, 1.f);
+            for (i = 0; i < 3; i++) {
+                D.kin_a[i] = w * w * (Dp[i] - pos[i]) + 2.f * w * ((mode == M_WATCH ? 0.f : V[i]) - D.v[i]);
+                D.acc_f[i] += (D.kin_a[i] - D.acc_f[i]) * k;
+                T[i] = D.acc_f[i];
+            }
         }
-        T[1] += g;
-        if (T[1] < 0.2f * g) T[1] = 0.2f * g;
+        T[1] += g;                         /* the lean a drone would need for that acceleration, capped */
+        if (T[1] < 0.3f * g) T[1] = 0.3f * g;
         th = sqrtf(T[0] * T[0] + T[2] * T[2]);
-        maxh = T[1] * tanf(set("AutoMaxTilt") * 0.0174533f);
+        maxh = T[1] * tanf(set("FollowTilt") * 0.0174533f);
         if (th > maxh) { T[0] *= maxh / th; T[2] *= maxh / th; }
         mag = sqrtf(T[0] * T[0] + T[1] * T[1] + T[2] * T[2]);
         for (i = 0; i < 3; i++) u[i] = T[i] / mag;
@@ -611,8 +622,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
         unit(r);
         cross(r, u, fw);
         D.body = qease(D.body, qbasis(r, u, fw), clampf(set("AutoLevel") * dt, 0.f, 1.f));
-        if (D.crash_left > 0.f) { D.crash_left -= dt; thrust = 0.f; }
-        else thrust = mag < tw ? mag : tw;
+        D.crash_left = 0.f;
     }
 
     if (autop) ;
@@ -646,12 +656,14 @@ static void __cdecl drone_pre(unsigned cam, float period)
     if (autop) ;
     else if (D.crash_left > 0.f) { D.crash_left -= dt; thrust = 0.f; }
     else thrust = g * (thr >= 0.f ? 1.f + (set("ThrustToWeight") - 1.f) * thr : 1.f + thr);
-    qrot(D.body, Y, up);
-    {   /* a racing drone on autopilot: less drag, it has to keep up with a car flat out */
-        float drag = autop ? set("AutoDrag") : set("Drag");
-        for (i = 0; i < 3; i++) D.v[i] += (up[i] * thrust - D.v[i] * drag) * dt;
+    D.follow = autop && !D.glued;
+    if (autop)   /* follow: the spring moves it */
+        for (i = 0; i < 3; i++) D.v[i] = clampf(D.v[i] + D.kin_a[i] * dt, -150.f, 150.f);
+    else {
+        qrot(D.body, Y, up);
+        for (i = 0; i < 3; i++) D.v[i] += (up[i] * thrust - D.v[i] * set("Drag")) * dt;
+        D.v[1] -= g * dt;
     }
-    D.v[1] -= g * dt;
 
     /* camera = body tilted up, wide angle; velocity in game-step units (the game integrates with its own period) */
     if (autop) {   /* camera on the car (a little ahead; duel: between the two cars; onboard: where it goes), rolled
@@ -713,6 +725,11 @@ static void __cdecl drone_post(unsigned cam)
     float dv[3], hit;
     int i;
     if (!drone_on || !D.active || D.cam != cam || D.glued) return;   /* onboard: no bounce, no crash */
+    if (D.follow) {   /* follow: through the walls (the level's push undone) or sliding along them; never a crash */
+        if (set("FollowCollision") == 0.f) for (i = 0; i < 3; i++) vel[i] = D.pre_v[i];
+        else for (i = 0; i < 3; i++) D.v[i] = vel[i] / D.scale;
+        return;
+    }
     for (i = 0; i < 3; i++) dv[i] = (vel[i] - D.pre_v[i]) / D.scale;   /* what the level took off, real units */
     hit = sqrtf(dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]);
     if (hit < 0.01f) return;

@@ -304,6 +304,14 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     20 cases de 0xD4 à +0x10C8, case p-1 = place p, octet +0x10C9 = index de voiture. `photocam.dll` : O / L = voiture
     une place devant / derrière, P = le 1er (portable sans Début / Page : lettres), T = sa propre voiture ; table vérifiée (chaque
     voiture une fois), sinon ordre de la liste et message `no race order` au journal.
+    **Confirmé en LAN (2026-11-27)** : `race order: place 19 = car 1`, puis 18, 17.
+  - **Suivi v4, mouvement « cinéma » (2026-11-27, pas testé en jeu)** : essai précédent = rebonds, trop lent, murs,
+    basculements (journal : 13 crashs à 95-133 km/h perdus, pointes à 490 km/h : le pilote à poussée limitée
+    prenait du retard puis dépassait). Les modes de suivi ne sont plus propulsés : ressort amorti critique vers
+    la place visée, vitesse de repos = celle de la voiture (`Stiffness` 4/s), vitesse bornée à 150 m/s ;
+    inclinaison du drone = accélération lissée sur 0,3 s, au plus `FollowTilt` 30° ; caméra = 25 % du roulis
+    (`BankCam`). Collisions en suivi : annulées (`FollowCollision=0`, la caméra traverse les murs) ou glissement
+    (=1), jamais de rebond ni de crash. Le pilotage manuel garde la vraie physique.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**
