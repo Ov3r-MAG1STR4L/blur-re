@@ -359,6 +359,37 @@ static void unit(float v[3]);
    byte +0x10C9 = vehicle index (Blur.exe 0xBBD460, GetVehicleIndexAtRacePosition; 0xBBD420 the other way).
    order[p] = vehicle at place p+1. Returns the count, 0 if the table does not hold each car once (solo race: empty,
    seen 2026-10). */
+/* vehicle actor of car k (0 if none) */
+static unsigned vehicle_ptr(int k)
+{
+    unsigned r = rd(0x11AA04Cu);
+    if (r) r = rd(r + 0xC90);
+    if (r) r = rd(r + 0x30);
+    if (r) r = rd(r + 0xA10);
+    if (!r || k < 0 || k >= (int)rd(r + 0x1A0)) return 0;
+    return rd(r + 0x68 + k * 0x10);
+}
+
+/* diagnostics (2026-11-27, stutter now and then): the car's position has copies at +0x130, +0xF0, +0x1CC, +0x5B0;
+   how many times a second each one changes, against the camera steps: the one the renderer uses should change on
+   every frame */
+static const unsigned POS_COPY[4] = {0x130, 0xF0, 0x1CC, 0x5B0};
+static float pos_last[4][3];
+static int pos_changes[4], pos_calls;
+static void pos_watch(int k)
+{
+    unsigned a = vehicle_ptr(k);
+    int c, i;
+    if (!a || !readable((void *)(size_t)(a + 0xF0), 0x4CC)) return;
+    pos_calls++;
+    for (c = 0; c < 4; c++) {
+        const float *p = (const float *)(size_t)(a + POS_COPY[c]);
+        int moved = 0;
+        for (i = 0; i < 3; i++) { if (p[i] != pos_last[c][i]) moved = 1; pos_last[c][i] = p[i]; }
+        pos_changes[c] += moved;
+    }
+}
+
 static int race_order(int order[20])
 {
     float P[3], V[3], F[3];
@@ -467,13 +498,14 @@ static void __cdecl drone_pre(unsigned cam, float period)
         D.trans_left = 0.f;
         say("drone on at %.1f %.1f %.1f", pos[0], pos[1], pos[2]);
     } else {
-        /* steps come in pairs per frame (TickCount 2): the mean gap between calls is the real step */
+        /* the real time since the last call (2 calls per frame: the frame time, then about 0): the drone moves
+           exactly as far as the cars did, whatever the frame rate (a mean lagged when it changed: stutter) */
         float gap = (float)(now.QuadPart - D.last.QuadPart) / (float)freq.QuadPart;
-        D.dt_avg = D.dt_avg * 0.95f + clampf(gap, 0.f, 0.1f) * 0.05f;
+        D.dt_avg = clampf(gap, 0.f, 0.05f);
     }
     D.last = now;
-    dt = clampf(D.dt_avg, 0.002f, 0.05f);
-    D.scale = clampf(dt / period, 0.1f, 4.f);
+    dt = D.dt_avg;
+    D.scale = clampf(dt / period, 0.f, 4.f);
 
     /* inputs: keyboard (DLL, Blur in front), mouse x (the game's look input), pad (XInput, Mode 2) */
     {
@@ -558,6 +590,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
             say("%s: distance %.1f, height %.1f, offset %.1f, fov %.0f", m->name, m->dist, m->height, m->side, m->fov);
         }
     }
+    if (mode) pos_watch(target);
     if (mode && vehicle(target, P, V, F)) {
         const Mode *m = &modes[mode];
         float Dp[3], T[3], th, maxh, mag, L[3], u[3], fw[3], r[3], tdir[3];
@@ -729,6 +762,11 @@ static void __cdecl drone_pre(unsigned cam, float period)
         float sp = sqrtf(D.v[0] * D.v[0] + D.v[1] * D.v[1] + D.v[2] * D.v[2]);
         say("drone %.0f km/h  y %.1f  thr %.2f  dt %.4f  max yaw %.2f thr %.2f roll %.2f pitch %.2f mouse %.2f",
             sp * 3.6f, pos[1], thr, dt, D.in_max[0], D.in_max[1], D.in_max[2], D.in_max[3], D.in_max[4]);
+        if (pos_calls) {
+            say("  car %d position changes / 2 s: +130 %d, +F0 %d, +1CC %d, +5B0 %d (camera steps %d)", target,
+                pos_changes[0], pos_changes[1], pos_changes[2], pos_changes[3], pos_calls);
+            pos_calls = pos_changes[0] = pos_changes[1] = pos_changes[2] = pos_changes[3] = 0;
+        }
         D.log_t = 0.f;
         for (i = 0; i < 5; i++) D.in_max[i] = 0.f;
     }
@@ -740,6 +778,7 @@ static void __cdecl drone_post(unsigned cam)
     float dv[3], hit;
     int i;
     if (!drone_on || !D.active || D.cam != cam || D.glued) return;   /* onboard: no bounce, no crash */
+    if (D.scale < 1e-4f) return;           /* a step of no time: nothing moved */
     if (D.follow) {   /* follow: through the walls (the level's push undone) or sliding along them; never a crash */
         if (set("FollowCollision") == 0.f) for (i = 0; i < 3; i++) vel[i] = D.pre_v[i];
         else for (i = 0; i < 3; i++) D.v[i] = vel[i] / D.scale;
