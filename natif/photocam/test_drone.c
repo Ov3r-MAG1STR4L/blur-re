@@ -44,6 +44,15 @@ int main(void)
         p[0] = 500.f; trail_add(p);
         check(trail_n == 1, "trail resets on a teleport");
     }
+    {   /* shock camera: forward 70 deg above the heading, right axis level */
+        static const float h[3] = {0.f, 0.f, -2.f};
+        float e[3] = {0.f, 0.f, 0.f};
+        e[1] = sinf(70.f * 0.0174533f); e[2] = -cosf(70.f * 0.0174533f);
+        q = sky_look(h, 70.f);
+        qrot(q, Z, f); qrot(q, X, r);
+        check(near3(f, e), "sky_look: forward up 70 deg on the heading");
+        check(fabsf(r[1]) < 1e-4f, "sky_look: right axis level");
+    }
     printf(fails ? "%d FAILED\n" : "all ok\n", fails);
     return fails != 0;
 }

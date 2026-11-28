@@ -79,6 +79,12 @@ static Set sets[] = {
     {"UpKey", 79.f}, {"DownKey", 76.f}, {"LeaderKey", 80.f},    /* O / L / P: car ahead, behind, the leader (laptops:
                                                                    no Home / Page keys) */
     {"Transition", 0.8f},
+    /* power-up camera (2026-11-28): J on / off while following; off again when O / L / P / T pick another car */
+    {"PowerKey", 74.f},                                       /* J */
+    {"ShuntDist", 7.f}, {"ShuntHeight", 2.5f},                /* m behind / above the shunt missile */
+    {"SkyTime", 0.6f},                                        /* s looking up before the cut to the leader */
+    {"SkyPitch", 70.f},                                       /* deg above the horizon */
+    {"SkyDown", 1.4f},                                        /* s gliding down onto the leader */
     {"ResetKey", 46.f},                                       /* Delete: this mode's live tuning back to default; Shift: all */                                     /* s: camera, zoom and onboard position glide between modes */
     /* follow modes move like a perfectly flown drone (2026-11-27: the thrust-limited autopilot lagged, overshot to
        490 km/h, crashed 13 times and rocked): a critically damped spring to the spot, leaning with its smoothed
@@ -194,6 +200,39 @@ static Mode modes[NMODES + 1] = {          /* dist / height / offset in m (orbit
 };
 static Mode modes_default[NMODES + 1];   /* the table above, kept before photocam_modes.txt is read */
 static volatile int auto_on = 0, auto_mode = M_CHASE, target = 0;
+
+/* ---- power-up camera (2026-11-28, the player's idea): with J on, when the followed car fires
+   - a shunt: the camera chases the missile, then follows the car it hits;
+   - a shock: it looks up at the sky, cuts behind the leader (the shock's target) and glides down onto it, the
+     domes appearing in front of it (they drop about 1 s after the shot).
+   Shunt: C_PickupShuntProjectile, vtable 0xEE1518; slot 0xEE1524 = PostDelayInitialise 0xBEB690 (called when it
+   is fired: +0x20 firer's car index, +0x5C matrix, position +0x80). Shock: C_ShockManager::RegisterShocks 0xBAA530
+   (thiscall: firer, target), called from 0xBAB174, 0xBAB1C0, 0xBADD6D. Source: private source (PickupShunt.cpp,
+   ShockManager.cpp), offsets read in the exe. */
+#define SHUNT_VTABLE 0xEE1518u
+static volatile int pu_on = 0;
+static volatile unsigned shunt_new;
+static volatile LONG shock_seq;
+static volatile int shock_firer = -1, shock_target = -1;
+enum { PU_NONE, PU_SHUNT, PU_SKY };
+static struct { int phase, ok, firer, leader; unsigned obj; float t, S[3], Sv[3]; LONG seen_shock; } PU;
+
+static __declspec(naked) void stub_shunt(void)   /* thiscall, ecx = the missile; every register kept */
+{
+    __asm { mov shunt_new, ecx
+            mov eax, 0xBEB690
+            jmp eax }
+}
+static __declspec(naked) void stub_shock(void)   /* [esp + 4] firer, [esp + 8] target */
+{
+    __asm { mov eax, [esp + 4]
+            mov shock_firer, eax
+            mov eax, [esp + 8]
+            mov shock_target, eax
+            lock inc shock_seq
+            mov eax, 0xBAA530
+            jmp eax }
+}
 static volatile int reset_req = 0;      /* 1 = the current mode, 2 = every mode (set by the key thread) */
 static int modes_dirty;
 
@@ -291,6 +330,8 @@ static struct {
     Quat cam_out;         /* camera written last step (body convention) */
     float fov_out;        /* deg */
     int last_mode, last_target;
+    float prevP[3];       /* followed position at the last step (car or missile) */
+    int prev_ok, prev_src;
 } D;
 static LARGE_INTEGER freq;
 
@@ -565,6 +606,21 @@ static __declspec(naked) void leaf_axis(void)     /* thiscall (this), returns st
     }
 }
 
+static Quat sky_look(const float fwd[3], float pitch_deg)   /* the heading of fwd, pitch_deg above the horizon */
+{
+    static const float Y[3] = {0.f, 1.f, 0.f};
+    float h[3], f[3], r[3], u[3], a = pitch_deg * 0.0174533f, l;
+    int i;
+    h[0] = fwd[0]; h[1] = 0.f; h[2] = fwd[2];
+    l = sqrtf(h[0] * h[0] + h[2] * h[2]);
+    if (l < 1e-3f) { h[0] = 0.f; h[2] = 1.f; l = 1.f; }
+    for (i = 0; i < 3; i++) f[i] = h[i] / l * cosf(a) + Y[i] * sinf(a);
+    cross(Y, f, r);
+    unit(r);
+    cross(f, r, u);
+    return qbasis(r, u, f);
+}
+
 static void __cdecl drone_pre(unsigned cam, float period)
 {
     float *pos = (float *)(size_t)(cam + 0x2C), *orient = (float *)(size_t)(cam + 0x38);
@@ -577,6 +633,9 @@ static void __cdecl drone_pre(unsigned cam, float period)
     Quat cq;
     int i, autop = 0;
     float tilt, manual, P[3], V[3], F[3], Q[3], kt = 0.f, kp = 0.f, kr = 0.f, ky = 0.f;
+    float carry[3] = {0.f, 0.f, 0.f};   /* how far the followed thing really moved since the last step */
+    int shunt_live = 0, carried = 0;
+    Mode sm;
     int mode;
 
     QueryPerformanceCounter(&now);
@@ -691,9 +750,75 @@ static void __cdecl drone_pre(unsigned cam, float period)
             say("%s: distance %.1f, height %.1f, offset %.1f, fov %.0f", m->name, m->dist, m->height, m->side, m->fov);
         }
     }
-    if (mode) pos_watch(target);
-    if (mode && vehicle(target, P, V, F)) {
-        const Mode *m = &modes[mode];
+    {   /* power-up camera: a shot of the followed car starts a sequence */
+        unsigned o = shunt_new;
+        LONG sq = shock_seq;
+        shunt_new = 0;
+        if (!pu_on || !mode) PU.phase = PU_NONE;
+        else if (PU.phase == PU_NONE) {
+            if (o && readable((void *)(size_t)o, 0x90) && rd(o) == SHUNT_VTABLE && (int)rd(o + 0x20) == target) {
+                PU.phase = PU_SHUNT; PU.obj = o; PU.t = 0.f; PU.ok = 0; PU.firer = target;
+                trail_reset();
+                say("power-up camera: shunt fired by car %d", target);
+            } else if (sq != PU.seen_shock && shock_firer == target && shock_target >= 0 && shock_target != target) {
+                PU.phase = PU_SKY; PU.t = 0.f; PU.leader = shock_target;
+                say("power-up camera: shock fired by car %d, leader car %d", target, shock_target);
+            }
+        }
+        PU.seen_shock = sq;
+    }
+    if (PU.phase == PU_SHUNT) {   /* the missile: alive while its vtable is there; over near a car, or gone */
+        int alive = readable((void *)(size_t)PU.obj, 0x90) && rd(PU.obj) == SHUNT_VTABLE, k, n, hit = -1;
+        float Pk[3], Vk[3], Fk[3], best = 1e12f;
+        PU.t += dt;
+        if (alive) {
+            const float *mm = (const float *)(size_t)(PU.obj + 0x80);
+            if (!PU.ok && vehicle(PU.firer, Pk, Vk, Fk)) for (i = 0; i < 3; i++) PU.Sv[i] = Vk[i];
+            else if (PU.ok && dt > 1e-4f)
+                for (i = 0; i < 3; i++) PU.Sv[i] += ((mm[i] - PU.S[i]) / dt - PU.Sv[i]) * clampf(dt / 0.1f, 0.f, 1.f);
+            for (i = 0; i < 3; i++) PU.S[i] = mm[i];
+            PU.ok = 1;
+        }
+        n = vehicle(0, Pk, Vk, Fk);
+        for (k = 0; k < n; k++) {
+            float d2;
+            if (k == PU.firer || !vehicle(k, Pk, Vk, Fk)) continue;
+            d2 = (Pk[0] - PU.S[0]) * (Pk[0] - PU.S[0]) + (Pk[1] - PU.S[1]) * (Pk[1] - PU.S[1]) + (Pk[2] - PU.S[2]) * (Pk[2] - PU.S[2]);
+            if (d2 < best) { best = d2; hit = k; }
+        }
+        if (!PU.ok || !alive || PU.t > 15.f || (PU.t > 0.3f && best < 16.f)) {
+            if (PU.ok && hit >= 0 && best < 900.f) target = hit;   /* the car it hit: nearest within 30 m */
+            say("power-up camera: shunt over (%s), now car %d", alive ? "next to a car" : "gone", target);
+            PU.phase = PU_NONE;
+            trail_reset();
+            D.trans_left = set("Transition");
+        } else shunt_live = 1;
+    }
+    if (shunt_live) {   /* the missile is followed like a car, in chase */
+        float h;
+        for (i = 0; i < 3; i++) { P[i] = PU.S[i]; V[i] = PU.Sv[i]; F[i] = PU.Sv[i]; }
+        h = sqrtf(F[0] * F[0] + F[1] * F[1] + F[2] * F[2]);
+        if (h > 1.f) for (i = 0; i < 3; i++) F[i] /= h; else { F[0] = 0.f; F[1] = 0.f; F[2] = 1.f; }
+        mode = M_CHASE;
+        sm = modes[M_CHASE];
+        sm.dist = set("ShuntDist"); sm.height = set("ShuntHeight"); sm.side = 0.f;
+    }
+    if (mode && !shunt_live) pos_watch(target);
+    if (mode && (shunt_live || vehicle(target, P, V, F))) {
+        const Mode *m = shunt_live ? &sm : &modes[mode];
+        {   /* close-ups (2026-11-28, "slight offsets on the bodywork"): the car moves by whole physics steps (0, 1 or 2
+               per frame), the camera moved by real time: a few cm of shake between them. The camera now carries the
+               car's real move each step and only its own offset is smoothed. */
+            int src = shunt_live ? -2 : target;
+            if (D.prev_ok && D.prev_src == src) {
+                float d2 = 0.f;
+                for (i = 0; i < 3; i++) { carry[i] = P[i] - D.prevP[i]; d2 += carry[i] * carry[i]; }
+                carried = d2 < 30.f * 30.f;   /* not across a reset */
+            }
+            for (i = 0; i < 3; i++) D.prevP[i] = P[i];
+            D.prev_ok = 1; D.prev_src = src;
+            if (!carried) for (i = 0; i < 3; i++) carry[i] = V[i] * dt;
+        }
         float Dp[3], T[3], th, maxh, mag, L[3], u[3], fw[3], r[3], tdir[3];
         autop = 1;
         trail_add(P);
@@ -736,7 +861,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
             Dp[1] = P[1] + h;
         }
         {   /* critically damped spring to the spot, the car's speed as the rest speed (watch: still) */
-            float w = set("Stiffness"), k = clampf(dt / 0.3f, 0.f, 1.f);
+            float w = shunt_live ? 2.f * set("Stiffness") : set("Stiffness"), k = clampf(dt / 0.3f, 0.f, 1.f);
             for (i = 0; i < 3; i++) {
                 D.kin_a[i] = w * w * (Dp[i] - pos[i]) + 2.f * w * ((mode == M_WATCH ? 0.f : V[i]) - D.v[i]);
                 D.acc_f[i] += (D.kin_a[i] - D.acc_f[i]) * k;
@@ -811,7 +936,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
         else {
             float k = clampf(dt / 0.1f, 0.f, 1.f);
             for (i = 0; i < 3; i++) {   /* follows at the car's speed, eases out its jumps: no lag, no steps */
-                float raw = (P[i] + Q[i]) * 0.5f + V[i] * 0.15f, pred = D.aim[i] + V[i] * dt;
+                float raw = (P[i] + Q[i]) * 0.5f + V[i] * 0.15f, pred = D.aim[i] + carry[i];
                 D.aim[i] = D.aim_ok ? pred + (raw - pred) * k : raw;
                 f3[i] = D.aim[i] - pos[i];
             }
@@ -831,6 +956,35 @@ static void __cdecl drone_pre(unsigned cam, float period)
     } else {
         tilt = set(acro ? "CamTilt" : "CamTiltAngle") * set("SignTilt") * 0.0174533f;
         cq = qnorm(qmul(D.body, qaxis(1.f, 0.f, 0.f, -tilt)));
+    }
+    if (PU.phase == PU_SKY) {   /* shock: look up, then cut behind the leader, still looking up; the transition
+                                   below brings the camera down onto it */
+        static const float Z[3] = {0.f, 0.f, 1.f};
+        float fw[3], Pl[3], Vl[3], Fl[3];
+        PU.t += dt;
+        qrot(D.cam_out, Z, fw);
+        cq = qease(D.cam_out, sky_look(fw, set("SkyPitch")), clampf(6.f * dt, 0.f, 1.f));
+        if (PU.t >= set("SkyTime")) {
+            if (vehicle(PU.leader, Pl, Vl, Fl)) {
+                const Mode *mc = &modes[M_CHASE];
+                float h = sqrtf(Fl[0] * Fl[0] + Fl[2] * Fl[2]);
+                if (h < 1e-3f) { Fl[0] = 0.f; Fl[2] = 1.f; h = 1.f; }
+                pos[0] = Pl[0] - Fl[0] / h * mc->dist;
+                pos[2] = Pl[2] - Fl[2] / h * mc->dist;
+                pos[1] = Pl[1] + mc->height;
+                for (i = 0; i < 3; i++) { D.v[i] = Vl[i]; D.acc_f[i] = 0.f; carry[i] = 0.f; }
+                target = PU.leader;
+                auto_mode = M_CHASE;
+                D.last_target = target; D.last_mode = M_CHASE;
+                trail_reset();
+                D.aim_ok = 0; D.prev_ok = 0;
+                cq = sky_look(Fl, set("SkyPitch"));
+                D.cam_out = cq;
+                D.trans_left = set("SkyDown");
+                say("power-up camera: behind the leader, car %d", target);
+            }
+            PU.phase = PU_NONE;
+        }
     }
     {   /* transition: from the camera / zoom of the last step towards the new ones, reached when it ends */
         float fv = autop ? modes[mode].fov : set("DroneFov");
@@ -854,7 +1008,10 @@ static void __cdecl drone_pre(unsigned cam, float period)
         /* through the walls: the DLL moves the camera itself. The game only moves it when it finds ground under the
            new point; inside the scenery it found none, the camera froze then jumped (log 2026-11-27: 720-795 km/h at
            a fixed height). The game gets no velocity, so its own move and contacts do nothing. */
-        for (i = 0; i < 3; i++) { pos[i] += D.v[i] * dt; vel[i] = D.pre_v[i] = 0.f; }
+        if (mode != M_WATCH)   /* the car's (missile's) real move + the camera's own smoothed offset */
+            for (i = 0; i < 3; i++) { pos[i] += carry[i] + (D.v[i] - V[i]) * dt; vel[i] = D.pre_v[i] = 0.f; }
+        else
+            for (i = 0; i < 3; i++) { pos[i] += D.v[i] * dt; vel[i] = D.pre_v[i] = 0.f; }
     } else
         for (i = 0; i < 3; i++) vel[i] = D.pre_v[i] = D.v[i] * D.scale;
 
@@ -1020,6 +1177,20 @@ static void split_install(void)
     say("split controls ready (PadDrivesCar=%g): in the drone, pad = car, keyboard + mouse = drone", set("PadDrivesCar"));
 }
 
+static void powerup_install(void)
+{
+    static const unsigned sites[3] = {0xBAB174u, 0xBAB1C0u, 0xBADD6Du};
+    int i, n = 0;
+    for (i = 0; i < 3; i++) {
+        unsigned char orig[5];
+        orig[0] = 0xE8;
+        *(int *)(orig + 1) = (int)(0xBAA530u - (sites[i] + 5));
+        n += patch_call(sites[i], orig, 5, stub_shock);
+    }
+    n += patch_ptr(0xEE1524u, 0xBEB690u, stub_shunt);
+    say("power-up camera %s (key %d)", n == 4 ? "ready" : "NOT complete", (int)set("PowerKey"));
+}
+
 static int built(const Var *v)   /* object constructed (vtable is set last) and it is the variable we expect */
 {
     const unsigned *o = (const unsigned *)(size_t)v->obj;
@@ -1032,7 +1203,7 @@ static DWORD WINAPI worker(LPVOID p)
     unsigned i, tries;
     int key = (int)set("DroneKey"), mkey = (int)set("ModeKey"), was_down = 0, was_mdown = 0;
     int tkey = (int)set("TargetKey"), akey = (int)set("AutoKey"), was_t = 0, was_a = 0, was_digit[10] = {0};
-    int rkey = (int)set("ResetKey"), was_r = 0;
+    int rkey = (int)set("ResetKey"), was_r = 0, pkey = (int)set("PowerKey"), was_p = 0;
     int ukey = (int)set("UpKey"), dkey = (int)set("DownKey"), lkey = (int)set("LeaderKey"), was_u = 0, was_d = 0, was_l = 0;
     (void)p;
     for (tries = 0; tries < 600; tries++) {   /* up to 60 s: the exe's static constructors may not have run yet */
@@ -1056,6 +1227,7 @@ static DWORD WINAPI worker(LPVOID p)
     if (!patch_call(0x4119F2, ORIG_PRE, 5, stub_pre)) return 0;
     if (!patch_call(0x411A13, ORIG_POST, 5, stub_post)) return 0;
     split_install();
+    powerup_install();
     say("menu photo: %s; key %d = race <-> drone", set("Drone") != 0.f ? "drone" : "normal", key);
     for (;;) {
         DWORD pid = 0;
@@ -1081,7 +1253,12 @@ static DWORD WINAPI worker(LPVOID p)
             int t = front && photo && (GetAsyncKeyState(tkey) & 0x8000), a = front && photo && (GetAsyncKeyState(akey) & 0x8000);
             float P[3], V[3], F[3];
             int n, k;
-            if (t && !was_t) target = 0;                                   /* T: your own car */
+            if (t && !was_t) { target = 0; if (pu_on) { pu_on = 0; say("power-up camera off (car change)"); } }   /* T: own car */
+            {   /* J: power-up camera on / off */
+                int pp = front && photo && (GetAsyncKeyState(pkey) & 0x8000);
+                if (pp && !was_p) { pu_on = !pu_on; say("power-up camera %s", pu_on ? "on" : "off"); }
+                was_p = pp;
+            }
             {   /* O / L: the car one place ahead / behind in the race; P: the leader */
                 int u = front && photo && (GetAsyncKeyState(ukey) & 0x8000), dn = front && photo && (GetAsyncKeyState(dkey) & 0x8000);
                 int l = front && photo && (GetAsyncKeyState(lkey) & 0x8000), order[20], m;
@@ -1095,10 +1272,12 @@ static DWORD WINAPI worker(LPVOID p)
                         else pl = pl < m - 1 ? pl + 1 : m - 1;
                         target = order[pl];
                         say("race order: place %d = car %d", pl + 1, target);
+                        if (pu_on) { pu_on = 0; say("power-up camera off (car change)"); }
                     } else if ((n = vehicle(0, P, V, F)) > 0) {            /* no race order: list order */
                         if (l && !was_l) target = 0;
                         else target = (target + ((u && !was_u) ? n - 1 : 1)) % n;
                         say("no race order (MpResults table empty): list order, car %d", target);
+                        if (pu_on) { pu_on = 0; say("power-up camera off (car change)"); }
                     }
                 }
                 was_u = u; was_d = dn; was_l = l;

@@ -9,8 +9,8 @@
 local M = {
 	info = {
 		name = "PhotoSS",
-		description = "Photo mode in split screen and LAN races, H hides the interface, G race <-> drone",
-		version = 0.5,
+		description = "Photo mode in split screen and network races, H hides the interface, G race <-> drone (names shown)",
+		version = 0.6,
 	},
 }
 
@@ -45,6 +45,58 @@ end
 local DRONE_KEY = "CMN_G"
 local screen, unpause_in, sound_in = "", -1, -1
 
+-- G drone over the race HUD (v0.6, 2026-11-28): the photo camera is started from the HUD itself (Amax.StartPhotoCam,
+-- what PhotoMode.lua's Init does, without its Pause message: sound and car controls stay), so the HUD's name tags
+-- above the other cars (UIAiHud gadget AIHud_Main, drawn from the camera actually shown) follow the drone. What
+-- belongs to the player's own car is hidden: the 3D HUD (speed, map, place, power-ups) and, in the 2D HUD, the
+-- mirror, fan messages, rank up, challenges, jump the gun. The photo screen's effects are not there (pause menu ->
+-- Photo still gives them). false = G opens the photo screen as in v0.5.
+local DRONE_OVER_HUD = true
+local drone_hud, hidden_ids = false, {}
+
+local function hud_hide(on)
+	if not on then
+		for _, id in ipairs(hidden_ids) do pcall(UIButtons.SetActive, id, true) end
+		hidden_ids = {}
+		return
+	end
+	hidden_ids = {}
+	local function hide(id)
+		if id and id ~= 0 then
+			local ok, act = pcall(UIButtons.IsActive, id)
+			if ok and act ~= false then
+				pcall(UIButtons.SetActive, id, false)
+				hidden_ids[#hidden_ids + 1] = id
+			end
+		end
+	end
+	if type(GUI) ~= "table" then return end
+	for _, id in ipairs(GUI.safe_3d_ids or {}) do hide(id) end
+	for i, inter in ipairs(GUI.inter_2d_ids or {}) do
+		local ok, m = pcall(UIButtons.FindChildByName, inter, "Mirror_Root")
+		if ok then hide(m) end
+		if GUI.mp_fan_msg_root then hide(GUI.mp_fan_msg_root[i]) end
+	end
+	if GUI.mp_rank_up_ids then hide(GUI.mp_rank_up_ids.root) end
+	if GUI.mp_challenge_complete_ids then hide(GUI.mp_challenge_complete_ids.root) end
+	hide(GUI.jump_the_gun_standalone_ID)
+end
+
+local function drone_hud_start()
+	if not (Amax and Amax.StartPhotoCam) then return end
+	pcall(Amax.StartPhotoCam)
+	hud_hide(true)
+	drone_hud = true
+end
+
+local function drone_hud_stop(restore)
+	if not drone_hud then return end
+	drone_hud = false
+	if Amax and Amax.EndPhotoCam then pcall(Amax.EndPhotoCam) end
+	if Camera_UseInGame then pcall(Camera_UseInGame) end
+	if restore then hud_hide(false) else hidden_ids = {} end
+end
+
 local function back_to_race()
 	pcall(GoScreen, "Ingame\\HUD.lua")
 	unpause_in = 2                                   -- once the photo screen has ended (EndPhotoCam)
@@ -73,7 +125,9 @@ local function tick()
 		last_key = key
 		if key == HIDE_KEY then show_ui(hidden) end
 		if key == DRONE_KEY then
-			if screen == "ingame\\hud.lua" then
+			if screen == "ingame\\hud.lua" and DRONE_OVER_HUD then
+				if drone_hud then drone_hud_stop(true) else drone_hud_start() end
+			elseif screen == "ingame\\hud.lua" then
 				pcall(GoScreen, "Ingame\\PhotoMode.lua")
 				sound_in = 3
 			elseif screen == "ingame\\photomode.lua" then
@@ -99,6 +153,7 @@ function M.GoScreen(new_screen, context)
 	local ctx = type(UIEnums) == "table" and UIEnums.Context
 	if context == nil or type(ctx) ~= "table" or context == ctx.Main then   -- a popup over the HUD keeps it
 		screen = string.lower(tostring(new_screen))
+		if screen ~= "ingame\\hud.lua" then drone_hud_stop(false) end   -- pause, results: back to the car camera
 	end
 	if hidden then show_ui(true) end
 end

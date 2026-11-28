@@ -365,6 +365,31 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     écrit en un seul bloc de 8 octets) et coupe, pendant le vol du drone seulement : clavier + souris pour la
     voiture, manettes pour les menus et la caméra photo ; le drone n'écoute plus la manette. Réglage `PadDrivesCar`
     (1 ; 0 = comme avant). Installé dans Blur_test (`photocam.dll.avant_split` = version d'avant).
+    **Confirmé en jeu (utilisateur, 2026-11-28)** : ça marche ; saccades moins flagrantes, mais en très gros plan
+    sur une carrosserie on voit encore de légers décalages.
+  - **Gros plans (2026-11-28, construit, pas testé)** : la voiture avance par pas physiques entiers de 1/60 s (0, 1
+    ou 2 par image, `CalcNumberOfSteps`), la caméra de suivi avançait au temps réel : quelques cm de tremblement
+    relatif. La caméra reporte maintenant le déplacement réel de la voiture à chaque pas (position et visée) ; seul
+    son propre écart est lissé (sauf « watch », caméra fixe).
+  - **Noms des joueurs en drone (2026-11-28, construit, pas testé)** : les noms et barres de vie au-dessus des
+    voitures sont le gadget `UIAiHud` (`AIHud_Main`, enfant de `2D_Intermediate`) de l'écran `HUD.lua` ; il les place
+    avec la caméra réellement affichée (`GetPlayerCamera` = `DebugFeed(i).Live()`), fondu selon la distance à la
+    caméra, sa propre voiture exclue. Le mode photo remplace `HUD.lua` : plus de noms. `photoss` v0.6 : G lance
+    la caméra photo depuis le HUD (`Amax.StartPhotoCam`, sans le `Pause` de `PhotoMode.lua` : son et commandes
+    gardés) et masque ce qui est à sa voiture : `GUI.safe_3d_ids` (HUD 3D : vitesse, carte, place, bonus) et, dans
+    le 2D, `Mirror_Root`, `GUI.mp_fan_msg_root`, `mp_rank_up_ids.root`, `mp_challenge_complete_ids.root`,
+    `jump_the_gun_standalone_ID` (noms présents dans le `HUD.lua` de l'exe). G à nouveau ou tout changement d'écran
+    = `Amax.EndPhotoCam` + `Camera_UseInGame`. Les effets photo restent dans Pause → Photo. `DRONE_OVER_HUD=false`
+    = ancien comportement.
+  - **Caméra bonus, touche J (2026-11-28, idée de l'utilisateur, construit, pas testé)** : pendant un suivi, quand
+    la voiture suivie tire un **shunt**, la caméra poursuit le missile puis suit la voiture touchée (la plus proche
+    à moins de 30 m quand le missile disparaît ou passe à 4 m d'une voiture) ; un **shock** : regard vers le ciel
+    (`SkyTime` 0,6 s, `SkyPitch` 70°), coupe derrière le premier (cible du shock), descente sur lui en `SkyDown`
+    1,4 s, les dômes tombent devant lui. O / L / P / T coupent J. Exe (**Fort**) : `C_PickupShuntProjectile` vtable
+    0xEE1518, case 0xEE1524 = `PostDelayInitialise` 0xBEB690 (au tir ; +0x20 index du tireur, matrice +0x5C,
+    position +0x80, relue par `Update` 0xBF1F60) ; `C_ShockManager::RegisterShocks` 0xBAA530 (thiscall : tireur,
+    cible), appelée en 0xBAB174, 0xBAB1C0, 0xBADD6D. Trouvés par les objets debug `Perks.Shunt.KillTime`
+    (0x123C47C) et `Perks.ShockManager.NumShocks` (0x1222E20).
 - **Voitures distantes en ligne (source privée, 2026-11-28, Fort pour le code, à mesurer en jeu)** : chaque machine
   envoie l'état de ses voitures toutes les 100 ms (`NET_VEHICLE_UPDATE_TIME`, `Multiplayer.VehicleUpdateFrequencyInMilliseconds`
   dans l'exe ; plus tôt sur un évènement) : 24 octets (position, orientation, vitesses, n° d'image physique depuis
@@ -396,6 +421,9 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
   `amax_auth.asi` / `amax_pfp.dll` / `blur_rpc.dll` (pas de connexion en ligne depuis la copie) et le jeu installé
   ne doit pas être modifié ; `DebugKeyCombos=1` (F10 gèle le jeu local) à couper en ligne ; LOD coupés en photo
   (images par seconde, donc réseau, plus irréguliers).
+  **Utilisateur (2026-11-28)** : veut le drone G en ligne ; le fantôme après 30 s d'inactivité ne gêne pas (pas
+  d'exclusion en pratique). `drone_pack/` (dépôt) : `photocam` + `photoss` avec l'installateur réversible du pack LAN
+  et `DebugKeyCombos=0`, à installer par l'utilisateur dans le jeu de son choix.
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**

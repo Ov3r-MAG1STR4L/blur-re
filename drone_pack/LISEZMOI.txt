@@ -1,0 +1,24 @@
+Pack drone / caméra (Blur PC + AMAX), en ligne compris
+=====================================================
+
+Installer
+  1. Ferme Blur.
+  2. Copie ce dossier (drone_pack) DANS le dossier de Blur, à côté de Blur.exe.
+  3. Lance Installer.bat (il demande les droits administrateur).
+  Désinstaller : Desinstaller.bat remet le jeu exactement comme avant (sauvegardes dans pack_backup).
+
+Ce que ça ajoute
+  amax\dlls\photocam.dll + photocam.txt  : caméra photo sans limites, drone, modes de suivi
+  amax\plugins\photoss\photoss.lua       : touche G, H, mode photo débloqué en course réseau
+  amax\plugins\plugins.lua               : une ligne require("photoss.photoss")
+  Tout reste local : rien n'est envoyé aux autres joueurs.
+
+Touches (fenêtre de Blur au premier plan)
+  G        course <-> drone (les noms des joueurs restent affichés, ta vitesse / mini-carte sont masquées)
+  H        cacher / afficher l'interface
+  manette  pilote ta voiture pendant que le drone vole (PadDrivesCar=1)
+  Z S Q D  drone (inclinaison), A E lacet, R F gaz ; souris = lacet
+  F7       drone stabilisé / acro
+  Y        modes de suivi ; 1..9, 0 = mode ; T ta voiture ; O L = voiture devant / derrière ; P = le premier
+  J        caméra bonus (shunt suivi jusqu'à sa cible, shock : ciel puis le premier) ; O L P T la coupent
+  Suppr    réglages du mode remis à zéro (Maj + Suppr : tous)

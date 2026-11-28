@@ -65,6 +65,15 @@ LeaderKey=80
 # O / L: car one place ahead / behind in the race, P: the leader (virtual-key codes)
 Transition=0.8
 ResetKey=46
+# --- power-up camera (while following): J on / off; O, L, P or T (another car) switch it off ---
+# the followed car fires a shunt: the camera chases the missile, then follows the car it hits
+# it fires a shock: look up at the sky, cut behind the leader, glide down onto it
+PowerKey=74
+ShuntDist=7
+ShuntHeight=2.5
+SkyTime=0.6
+SkyPitch=70
+SkyDown=1.4
 # Delete: the current follow mode's live tuning back to default; Shift + Delete: every mode
 # seconds: camera, zoom and position glide when the mode, the car or manual / follow changes
 Stiffness=4
