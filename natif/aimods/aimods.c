@@ -13,7 +13,7 @@
    3 Drifter, 4 TitaniumArmour, 5 ShowyFlourish, 6 StableFrame, 7 BatteringRam, 8 DecoyDrop, 9 RoadSweeper (Magnetic
    Field), 10 Scrambler, 11 SplashDamage, 12 ShieldingEfficiency, 13 SafetyNet (Adaptive Shielding), 14
    ShieldedBoosters (Safety Net), 15 ShieldedBay, 16 ECM, 17 VampiricWreck, 18 Bribe, 19 FanFavourite, 20 LaserSight,
-   21 SilentRunning, 22 LastGasp, 23 Mastermine. The player's picks (2026-11-28): slot 1 {0 1 2 4 6 7}, slot 2
+   21 SilentRunning, 22 LastGasp, 23 Mastermine. The player's picks (2026-11-28): slot 1 {0 2 4 6 7} (Jump The Gun out), slot 2
    {8..15}, slot 3 {16 17 18 21 22 23}; tables shuffled with a fixed seed, each mod about as often. Log: aimods.log.
    Also: an AI far from every human erases its held power-up now and then (VLC_Pickups_AI::DropPickups, gated by the
    dev variable Perks.AI.DropWhenOutOfRangeOfHuman, Debug::Bool 0x112C60C, true, read once at 0x47116F): erased, not
@@ -45,7 +45,9 @@ static const char SETUP_HEX[] =
 static const unsigned char MD1[20] = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2};
 static const unsigned char MD2[20] = {11, 8, 12, 12, 12, 11, 11, 12, 12, 12, 8, 12, 12, 12, 8, 12, 8, 11, 11, 12};
 static const unsigned char MD3[20] = {21, 21, 23, 21, 23, 21, 16, 23, 16, 23, 21, 23, 23, 23, 23, 23, 16, 16, 16, 21};
-static const unsigned char SLOT1[20] = {2, 1, 7, 6, 0, 4, 6, 1, 7, 0, 2, 4, 7, 2, 6, 1, 4, 0, 1, 4};
+/* slot 1 without Jump The Gun (2026-11-28, the player's guess for the race start crash: Hand of God, which resets
+   the cars, handles it) */
+static const unsigned char SLOT1[20] = {2, 7, 4, 0, 6, 7, 4, 2, 6, 0, 4, 2, 6, 0, 7, 4, 2, 7, 6, 0};
 static const unsigned char SLOT2[20] = {8, 9, 10, 12, 14, 15, 13, 11, 12, 11, 13, 9, 15, 8, 14, 10, 15, 10, 13, 12};
 static const unsigned char SLOT3[20] = {16, 21, 18, 22, 17, 23, 23, 22, 16, 17, 18, 21, 23, 18, 21, 22, 16, 17, 17, 21};
 

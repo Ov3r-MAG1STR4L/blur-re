@@ -1347,6 +1347,8 @@ Releases : 2.6.0 (16/11), 2.6.1 (17/11), 2.6.2 (18/11), 2.7.0 (19/11), 2.7.1 (21
       seulement si 0x855650 rend un objet). Compteurs du patch de Md dans le vidage : 19 IA réglées, 19 équipées.
       Hypothèse : un mod de la liste de l'utilisateur fait passer une IA par du code prévu pour un joueur
       (caméra). `aimods.txt` : `Preset=player` / `md` / `off` pour trouver le mod en cause sans recompiler.
+      Piste de l'utilisateur : Jump The Gun (géré par Hand of God, qui remet les voitures en place : vitesse à la
+      remise en piste) ; retiré de l'emplacement 1 ({0 2 4 6 7}). À réessayer en jeu.
   - Jonctions : sans règle du tout, les IA ne prenaient toujours pas City Breach R `AltThree` (le shunt si). La
     règle 9 est remise, état de départ « ouvert » (b = 1) sur les jonctions de `OPEN_JUNCTIONS` (hypothèse : règle
     de répartition qui bascule après N voitures pendant T s). Build `reverse_studio16`.
