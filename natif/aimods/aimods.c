@@ -39,6 +39,12 @@ static const char SETUP_HEX[] =
     "0cc3cccccccccccccccc0b080c0c0c0b0b0c0c0c080c0c0c080c080b0b0c1515171517151017101715171717171710101015"
     "cccccccccccccccccccccccccccccccccccccccccccccccc";
 
+/* aimods.txt (next to the dll): Preset=player (default) | md (Md's own picks) | off (no patch). 2026-11-28: the
+   player's picks crashed the race start twice (camera lookup for a car's viewport, 0x434E11, after the AI got
+   their mods): presets to find the mod at fault without a rebuild */
+static const unsigned char MD1[20] = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2};
+static const unsigned char MD2[20] = {11, 8, 12, 12, 12, 11, 11, 12, 12, 12, 8, 12, 12, 12, 8, 12, 8, 11, 11, 12};
+static const unsigned char MD3[20] = {21, 21, 23, 21, 23, 21, 16, 23, 16, 23, 21, 23, 23, 23, 23, 23, 16, 16, 16, 21};
 static const unsigned char SLOT1[20] = {2, 1, 7, 6, 0, 4, 6, 1, 7, 0, 2, 4, 7, 2, 6, 1, 4, 0, 1, 4};
 static const unsigned char SLOT2[20] = {8, 9, 10, 12, 14, 15, 13, 11, 12, 11, 13, 9, 15, 8, 14, 10, 15, 10, 13, 12};
 static const unsigned char SLOT3[20] = {16, 21, 18, 22, 17, 23, 23, 22, 16, 17, 18, 21, 23, 18, 21, 22, 16, 17, 17, 21};
@@ -79,6 +85,8 @@ static DWORD WINAPI keep_pickups(LPVOID p)   /* wait for the game's static const
 
 static int hexval(char c) { return c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10; }
 
+static int preset_md;
+
 static void build_setup(unsigned char *out)
 {
     /* slot 1: +0x45..+0x63 (mov [esp],2 / dead Drifter block, 31 bytes) -> movzx edx,[eax+0xDF3BE8] / mov [esp],edx */
@@ -87,9 +95,9 @@ static void build_setup(unsigned char *out)
     for (i = 0; i < SETUP_LEN; i++) out[i] = (unsigned char)(hexval(SETUP_HEX[2 * i]) * 16 + hexval(SETUP_HEX[2 * i + 1]));
     memcpy(out + 0x45, SLOT1_CODE, sizeof SLOT1_CODE);
     memset(out + 0x45 + sizeof SLOT1_CODE, 0x90, 31 - sizeof SLOT1_CODE);
-    memcpy(out + 0xA0, SLOT2, 20);
-    memcpy(out + 0xB4, SLOT3, 20);
-    memcpy(out + 0xC8, SLOT1, 20);           /* VA 0xDF3BE8, in the trailing int3 bytes */
+    memcpy(out + 0xA0, preset_md ? MD2 : SLOT2, 20);
+    memcpy(out + 0xB4, preset_md ? MD3 : SLOT3, 20);
+    memcpy(out + 0xC8, preset_md ? MD1 : SLOT1, 20);   /* VA 0xDF3BE8, in the trailing int3 bytes */
 }
 
 static int write_code(unsigned addr, const unsigned char *bytes, int len)
@@ -131,7 +139,23 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID r)
         logfile = _fsopen(path, "a", _SH_DENYNO);
         GetLocalTime(&st);
         say("==== %04d-%02d-%02d %02d:%02d:%02d aimods loaded", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
-        patch();
+        {   /* preset */
+            char cfg[MAX_PATH], line[128];
+            FILE *f;
+            int off = 0;
+            strcpy_s(cfg, sizeof cfg, path);
+            slash = strrchr(cfg, '\\');
+            if (slash) strcpy_s(slash + 1, sizeof cfg - (slash + 1 - cfg), "aimods.txt");
+            if (!fopen_s(&f, cfg, "r")) {
+                while (fgets(line, sizeof line, f)) {
+                    if (!_strnicmp(line, "Preset=md", 9)) preset_md = 1;
+                    if (!_strnicmp(line, "Preset=off", 10)) off = 1;
+                }
+                fclose(f);
+            }
+            say("preset: %s", off ? "off (nothing patched)" : preset_md ? "md (Md's picks)" : "player");
+            if (!off) patch();
+        }
         {
             HANDLE t = CreateThread(NULL, 0, keep_pickups, NULL, 0, NULL);
             if (t) CloseHandle(t);

@@ -1,0 +1,5 @@
+# aimods.dll: AI mods in custom races with Mods on
+# Preset=player : the player's picks (default)
+# Preset=md     : Md's own picks (Front Runner + Splash Damage / Decoy Drop / Shielding Efficiency + Silent Running / Mastermine / ECM)
+# Preset=off    : no AI mods
+Preset=player

@@ -1340,6 +1340,16 @@ Releases : 2.6.0 (16/11), 2.6.1 (17/11), 2.6.2 (18/11), 2.7.0 (19/11), 2.7.1 (21
       0x47116F). Rien ne fait jeter un Shock « inutile » au 1er : l'IA le tire. Demande de l'utilisateur (Decoy
       Drop : que rien ne disparaisse) : `aimods.dll` met cette variable à faux au lancement (fil qui attend la
       construction, vtable + nom vérifiés). Pas testé en jeu.
+    - **Plantage au départ (2026-11-28, City Breach R, 2 fois)** : vidages `Blur.exe.26544/26740.dmp` identiques,
+      lecture de [0+0x4C] en 0x434E11 : `0x434E00(i)` demande l'entrée i du système de caméras (0x111B558, 4 entrées
+      = une par écran) pour une voiture, reçoit 0. Chemin : 0x47283C → 0x46FA10 (remise en place d'une voiture,
+      appelle 0x42B6E0 comme le réglage des mods) → 0x469DC0 (`[esi+0xA4]` = caméra de la voiture `[esi+0x28]`,
+      seulement si 0x855650 rend un objet). Compteurs du patch de Md dans le vidage : 19 IA réglées, 19 équipées.
+      Hypothèse : un mod de la liste de l'utilisateur fait passer une IA par du code prévu pour un joueur
+      (caméra). `aimods.txt` : `Preset=player` / `md` / `off` pour trouver le mod en cause sans recompiler.
+  - Jonctions : sans règle du tout, les IA ne prenaient toujours pas City Breach R `AltThree` (le shunt si). La
+    règle 9 est remise, état de départ « ouvert » (b = 1) sur les jonctions de `OPEN_JUNCTIONS` (hypothèse : règle
+    de répartition qui bascule après N voitures pendant T s). Build `reverse_studio16`.
 - **Limite des 20 voitures : pourquoi elle tient (code source, 2026-11-23, Fort)**. 20 est une constante de
   compilation, pas une donnée : `RaceLogic::MAX_VEHICLES` = 20 (`RLDefinitions.h`, 31 fichiers), `MAX_RACELOGIC_VEHICLES`,
   `MAX_LEVELSTATE_CARS`, `MAX_LEVELRESULT_CARS`, `MAX_NUMBER_AUDIO_CARS`, `PickupPositionActor::MAX_VEHICLES` = 20,

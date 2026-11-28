@@ -9,3 +9,4 @@ rm -rf files/amax/plugins/plugins.lua files/amax/plugins/musicctl files/amax/plu
 (cd .. && python -c "import make_reverse; print(make_reverse.PACK_VERSION)") > files/REVERSE_PACK_VERSION.txt
 # AI mods (natif/aimods, after Md's Blur Map Builder patch, MIT): the DLL and Md's licence
 mkdir -p files/amax/dlls && cp ../natif/aimods/aimods.dll ../natif/aimods/LICENSE_aimods.txt files/amax/dlls/
+cp ../natif/aimods/aimods.txt files/amax/dlls/

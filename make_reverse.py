@@ -226,10 +226,9 @@ def load_aid(path, drop=(), main_only=False, branches=False):
                 if all(min(math.dist(p, q) for q in main_c) < SUB_BRANCH_M for p in (bc[0], bc[-1])):
                     j["from"] = main_name
         aid_name = os.path.basename(path).lower()
-        for j in d["junctions"]:
-            if j["name"] in OPEN_JUNCTIONS.get(aid_name, ()):
-                j["flags"] &= ~0x80
-                j["rule"] = None
+        for j in d["junctions"]:   # rule 9 = (state, N cars, T s): kept, but open at the start (2026-11-28: with
+            if j["name"] in OPEN_JUNCTIONS.get(aid_name, ()) and j["rule"] and j["rule"]["kind"] == 9:   # no rule
+                j["rule"]["b"] = 1     # at all the AI still never took City Breach R AltThree; the shunt did)
         drop = set(drop) | JUMPS | ROUTE_DROP.get(aid_name, set()) | {j["name"] for j in d["junctions"] if j["from"] != main_name}
         reach = {j["to"] for j in d["junctions"] if j["name"] not in drop}
         drop.update(s["name"] for s in d["sections"]
