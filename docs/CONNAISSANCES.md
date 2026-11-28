@@ -4834,12 +4834,19 @@ Détails : `POWERUP_BEHAVIOUR_STUDY.md` (v3).
   jeu. Journal « nitro: vehicle N boosted on a surface… ». Ancienne DLL : `b2gravity_v17d.dll.bak`.
 
 ## Rendu du décor de Blur 2 : feuilles noires, scintillement, ombres, soleil (2026-11-28, code corrigé, pas vu en jeu)
-- **Feuilles / grillages noirs : cause toujours inconnue.** `b2lit.bleed` (couleur du texel gardé le plus proche sous
-  les trous, alpha net) **fait doublon** : `blurmodel_write.to_dxt5` le faisait déjà sur l'atlas entier, avec un alpha
-  net à chaque mip. Écartés aussi par la mesure : l'éclairage des palmiers (Marina, 20 644 triangles sans lightmap :
-  lumière affichée médiane 1,0, 10 % sous 0,56). Reste : bords assombris par `couleur × alpha` du filtrage bilinéaire,
-  feuillage en blocs de loin (mips 2-3), ou un problème vu seulement en jeu (capture à demander). Planche de
-  simulation : `captures/rendu_transparences_2026-11-28.png`.
+- **Feuilles / grillages noirs : CAUSE TROUVÉE (Fort : source + octets + captures du 2026-11-28, à confirmer en
+  jeu)**. Captures : palmiers dans un carré noir, palissade perforée à trous noirs → aucune découpe, pas un bord
+  sombre. La découpe n'est ni dans le shader ni dans la texture : c'est la **passe de rendu** de la primitive,
+  déduite de son `BlendState` (`renderlistbuild.cpp GetRenderPass` : `AlphaTestEnable` ou `AlphaToMaskEnable` →
+  `RENDER_PASS_ALPHA_TEST` → passe Punch du jeu, test d'alpha à 128 ; sinon passe pleine, alpha ignoré, le shader
+  sort couleur × alpha = noir). Dans le `.model`, chaque primitive porte son `BlendState` sérialisé
+  (`archive.inl`) : `RA` + u32 SrcBlend 1 + u32 DestBlend 5 + u32 BlendOp 0 + u8 AlphaBlend + u8 AlphaTest +
+  u8 AlphaRef + u8 AlphaToMask + u32 CullMode (1) + u32 ZBias. `fence01` : tubes `00 00 00 00`, bâche découpée
+  (G7) `00 01 00 01` ; notre gabarit `sign_wetfloor` : `00 00 00 00` (2 primitives). Correction :
+  `blurmodel_write.alpha_test` écrit `00 01 00 01` dans toutes les primitives des modèles DXT5 (découpés).
+  `b2lit.bleed` fait doublon avec `to_dxt5` (couleur étendue sous les trous déjà faite) ; l'éclairage des palmiers
+  est bon (Marina : médiane 1,0). Réglages possibles plus tard dans ce même mot : **ZBias** (décalques, à la place
+  du décalage de 5 cm) et **CullMode** 0 (deux faces sans doubler les triangles).
 - **Vitres « à travers lesquelles on voit »** (ex. `dam_constructionhut_glass_alpha`, `_AlphaTest`, sans reflet) :
   alpha bas partout → **trou complet** dans Blur, alors qu'Unity mélange (verre teinté). Les vitres à reflet
   (`_EnvironmentCube`) restent opaques (alpha forcé à 255). Pas de mélange possible avec ce shader ; piste : motif

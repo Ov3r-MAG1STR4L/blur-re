@@ -227,8 +227,28 @@ def build(template, verts, indices, rgb, w, h, glow=160, salt=None, pad_verts=No
     cpmodel.write_bbox(out, cpmodel.parse(bytes(out)), (min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)))
     out = cpmodel.new_texture_ids(bytes(out), salt) if salt else bytes(out)
     if dxt5:                       # last: cpmodel.parse only finds "DXT1" textures (ids, boxes done above)
-        out = to_dxt5(out, rgb, w, h, mips)
+        out = alpha_test(to_dxt5(out, rgb, w, h, mips))
     return out
+
+
+# serialised RenderingData::BlendState of a primitive (archive.inl): SrcBlend ONE, DestBlend INVSRCALPHA, BlendOp ADD
+# (u32 each), then u8 AlphaBlendEnable, AlphaTestEnable, AlphaRef, AlphaToMaskEnable, then u32 CullMode, u32 ZBias
+_BLEND = b"RA\0\0" + struct.pack("<3I", 1, 5, 0)
+_OPAQUE, _PUNCH = bytes((0, 0, 0, 0)), bytes((0, 1, 0, 1))   # punch = fence01's tarpaulin primitives (G7, cut in game)
+
+
+def alpha_test(d):
+    """every primitive's blend state -> alpha test + alpha to mask, as fence01's cut-out tarpaulin. 2026-11-28:
+    without it the game draws the primitive in the solid pass (no alpha test, renderlistbuild GetRenderPass) and
+    the cut texels came out BLACK (palms, perforated hoardings, game captures)"""
+    d, n, i = bytearray(d), 0, d.find(_BLEND)
+    while i >= 0:
+        j = i + len(_BLEND)
+        assert d[j:j + 4] in (_OPAQUE, _PUNCH) and struct.unpack_from("<I", d, j + 4)[0] == 1, d[j:j + 12].hex()
+        d[j:j + 4] = _PUNCH
+        n, i = n + 1, d.find(_BLEND, j)
+    assert n, "no blend state found"
+    return bytes(d)
 
 
 def _dxt5_alpha_blocks(a, w, h):
