@@ -4834,11 +4834,16 @@ Détails : `POWERUP_BEHAVIOUR_STUDY.md` (v3).
   jeu. Journal « nitro: vehicle N boosted on a surface… ». Ancienne DLL : `b2gravity_v17d.dll.bak`.
 
 ## Rendu du décor de Blur 2 : feuilles noires, scintillement, ombres, soleil (2026-11-28, code corrigé, pas vu en jeu)
-- **Feuilles / grillages noirs (Fort : shader + données)** : le shader découpe net (`clip(alpha − 0,5)`, voir G7), la
-  transparence marche donc ; sous les trous, les textures Unity sont **noires**, et le filtrage / les mipmaps mêlent ce
-  noir aux texels gardés (franges de près, feuille sombre de loin). `b2lit.bleed` : sur les modèles découpés, alpha
-  rendu net (≥ 128 → 255, sinon 0) et chaque texel coupé prend la couleur du texel gardé le plus proche
-  (`distance_transform_edt`). Verre semi-transparent : toujours plein ou trou (pas de mélange dans ce shader).
+- **Feuilles / grillages noirs : cause toujours inconnue.** `b2lit.bleed` (couleur du texel gardé le plus proche sous
+  les trous, alpha net) **fait doublon** : `blurmodel_write.to_dxt5` le faisait déjà sur l'atlas entier, avec un alpha
+  net à chaque mip. Écartés aussi par la mesure : l'éclairage des palmiers (Marina, 20 644 triangles sans lightmap :
+  lumière affichée médiane 1,0, 10 % sous 0,56). Reste : bords assombris par `couleur × alpha` du filtrage bilinéaire,
+  feuillage en blocs de loin (mips 2-3), ou un problème vu seulement en jeu (capture à demander). Planche de
+  simulation : `captures/rendu_transparences_2026-11-28.png`.
+- **Vitres « à travers lesquelles on voit »** (ex. `dam_constructionhut_glass_alpha`, `_AlphaTest`, sans reflet) :
+  alpha bas partout → **trou complet** dans Blur, alors qu'Unity mélange (verre teinté). Les vitres à reflet
+  (`_EnvironmentCube`) restent opaques (alpha forcé à 255). Pas de mélange possible avec ce shader ; piste : motif
+  en damier (transparence par trame).
 - **Scintillement (Fort : données Unity)** : aucun LODGroup dans Blur2DubaiTest (écarté). 434 matériaux `_ZWrite` 0,
   file 2501, `_AlphaTest` 1 = **décalques** posés sur route et murs : Unity les dessine après, sans écrire la
   profondeur ; dans Blur, modèles découpés à la même profondeur → z-fighting. `b2bake.lift` les décolle de
