@@ -17,6 +17,8 @@ DebugKeyCombos=1
 # --- FPV drone (photo mode) ---
 Drone=0
 # 1 = the photo mode of the pause menu is a drone too (0 = normal photo)
+Hooks=1
+# 0 = no change to the game code at all (camera limits only, no drone). The code hooks are set on first use: G (drone), J (power-up camera)
 PadDrivesCar=1
 # 1 = in the drone the pad drives the car, keyboard + mouse fly the drone and run the photo screen; 0 = pad flies the drone
 DroneKey=71

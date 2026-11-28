@@ -53,6 +53,7 @@ static Var vars[] = {   /* objects found from their constructor calls (mov ecx, 
 typedef struct { const char *key; float value; } Set;
 static Set sets[] = {
     {"Drone", 0.f},               /* 1 = the photo mode of the pause menu is a drone too */
+    {"Hooks", 1.f},               /* 0 = no code hook at all (only the camera limits): no drone */
     {"PadDrivesCar", 1.f},        /* 1 = in the drone the pad drives the car, keyboard + mouse fly the drone and run the
                                      photo screen (2026-11-28); 0 = both devices everywhere (the pad flies the drone) */
     {"DroneKey", 71.f},           /* virtual-key code (71 = G): in a race, straight to the drone (plugin photoss opens the
@@ -1134,9 +1135,21 @@ static int patch_call(unsigned addr, const unsigned char *orig, int len, void *d
     int i;
     if (IsBadReadPtr(site, len) || memcmp(site, orig, len)) { say("bytes at 0x%X not the expected ones: NOT patched", addr); return 0; }
     if (!VirtualProtect(site, len, PAGE_EXECUTE_READWRITE, &old)) { say("VirtualProtect failed at 0x%X", addr); return 0; }
-    site[0] = 0xE8;
-    *(int *)(site + 1) = (int)((unsigned char *)dest - (site + 5));
-    for (i = 5; i < len; i++) site[i] = 0x90;
+    if (len == 5 && ((size_t)site & 7) <= 3) {   /* one aligned 8-byte write: never half an instruction */
+        volatile LONGLONG *blk = (volatile LONGLONG *)((size_t)site & ~(size_t)7);
+        unsigned char nb[8];
+        LONGLONG cur = *blk, neu;
+        int o = (int)((size_t)site & 7);
+        memcpy(nb, (const void *)blk, 8);
+        nb[o] = 0xE8;
+        *(int *)(nb + o + 1) = (int)((unsigned char *)dest - (site + 5));
+        memcpy(&neu, nb, 8);
+        InterlockedCompareExchange64(blk, neu, cur);
+    } else {
+        site[0] = 0xE8;
+        *(int *)(site + 1) = (int)((unsigned char *)dest - (site + 5));
+        for (i = 5; i < len; i++) site[i] = 0x90;
+    }
     VirtualProtect(site, len, old, &old);
     FlushInstructionCache(GetCurrentProcess(), site, len);
     say("patched 0x%X (%d bytes)", addr, len);
@@ -1191,6 +1204,15 @@ static void powerup_install(void)
     say("power-up camera %s (key %d)", n == 4 ? "ready" : "NOT complete", (int)set("PowerKey"));
 }
 
+static void drone_hooks(void)   /* once, on first use */
+{
+    static int done;
+    if (done || set("Hooks") == 0.f) return;
+    done = 1;
+    if (!patch_call(0x4119F2, ORIG_PRE, 5, stub_pre) || !patch_call(0x411A13, ORIG_POST, 5, stub_post)) return;
+    if (set("PadDrivesCar") != 0.f) split_install();
+}
+
 static int built(const Var *v)   /* object constructed (vtable is set last) and it is the variable we expect */
 {
     const unsigned *o = (const unsigned *)(size_t)v->obj;
@@ -1224,10 +1246,11 @@ static DWORD WINAPI worker(LPVOID p)
             *val = vars[i].value;
         }
     }
-    if (!patch_call(0x4119F2, ORIG_PRE, 5, stub_pre)) return 0;
-    if (!patch_call(0x411A13, ORIG_POST, 5, stub_post)) return 0;
-    split_install();
-    powerup_install();
+    /* 2026-11-28: the first run in the real install (AMAX online modules) stopped in the menus 22 s after the start
+       (abort, MSVCR90, never seen before) with every hook set at load. The code hooks are now set only when used:
+       G (drone: camera hooks, split controls), J (power-up camera); until then only the variables above. Hooks=0 in
+       photocam.txt: never any code hook (variables only). */
+    if (set("Drone") != 0.f) drone_hooks();
     say("menu photo: %s; key %d = race <-> drone", set("Drone") != 0.f ? "drone" : "normal", key);
     for (;;) {
         DWORD pid = 0;
@@ -1241,6 +1264,7 @@ static DWORD WINAPI worker(LPVOID p)
         front = pid == GetCurrentProcessId();
         down = front && (GetAsyncKeyState(key) & 0x8000);
         mdown = front && (GetAsyncKeyState(mkey) & 0x8000);
+        if (down && !was_down) drone_hooks();
         if (down && !was_down && !photo) {        /* the plugin opens the photo mode: it will be the drone */
             drone_on = 1;
             armed = now.QuadPart;
@@ -1256,7 +1280,11 @@ static DWORD WINAPI worker(LPVOID p)
             if (t && !was_t) { target = 0; if (pu_on) { pu_on = 0; say("power-up camera off (car change)"); } }   /* T: own car */
             {   /* J: power-up camera on / off */
                 int pp = front && photo && (GetAsyncKeyState(pkey) & 0x8000);
-                if (pp && !was_p) { pu_on = !pu_on; say("power-up camera %s", pu_on ? "on" : "off"); }
+                if (pp && !was_p) {
+                    static int installed;
+                    if (!installed && set("Hooks") != 0.f) { installed = 1; powerup_install(); }
+                    pu_on = !pu_on; say("power-up camera %s", pu_on ? "on" : "off");
+                }
                 was_p = pp;
             }
             {   /* O / L: the car one place ahead / behind in the race; P: the leader */
