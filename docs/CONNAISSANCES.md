@@ -424,6 +424,10 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
   **Utilisateur (2026-11-28)** : veut le drone G en ligne ; le fantôme après 30 s d'inactivité ne gêne pas (pas
   d'exclusion en pratique). `drone_pack/` (dépôt) : `photocam` + `photoss` avec l'installateur réversible du pack LAN
   et `DebugKeyCombos=0`, à installer par l'utilisateur dans le jeu de son choix.
+  **1er essai dans le jeu installé (2026-11-28) : `abort` (MSVCR90, code 0x40000015, jamais vu avant) 22 s après le
+  lancement, dans les menus, drone pas lancé** ; les crochets étaient posés dès le chargement. Cause pas isolée
+  (Blur_test sans `amax_auth.asi` ne le fait pas). Depuis : crochets posés seulement au premier G / J,
+  `Hooks=0` = aucun (bissection à faire par l'utilisateur).
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**
