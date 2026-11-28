@@ -1351,7 +1351,8 @@ Releases : 2.6.0 (16/11), 2.6.1 (17/11), 2.6.2 (18/11), 2.7.0 (19/11), 2.7.1 (21
       remise en piste) ; retiré de l'emplacement 1 ({0 2 4 6 7}). À réessayer en jeu.
   - Jonctions : sans règle du tout, les IA ne prenaient toujours pas City Breach R `AltThree` (le shunt si). La
     règle 9 est remise, état de départ « ouvert » (b = 1) sur les jonctions de `OPEN_JUNCTIONS` (hypothèse : règle
-    de répartition qui bascule après N voitures pendant T s). Build `reverse_studio16`.
+    de répartition qui bascule après N voitures pendant T s). Build `reverse_studio16`. Installé dans Blur_test, `lan_pack/files`
+    rempli (77 fichiers, `aimods.dll` / `.txt` / licence compris).
 - **Limite des 20 voitures : pourquoi elle tient (code source, 2026-11-23, Fort)**. 20 est une constante de
   compilation, pas une donnée : `RaceLogic::MAX_VEHICLES` = 20 (`RLDefinitions.h`, 31 fichiers), `MAX_RACELOGIC_VEHICLES`,
   `MAX_LEVELSTATE_CARS`, `MAX_LEVELRESULT_CARS`, `MAX_NUMBER_AUDIO_CARS`, `PickupPositionActor::MAX_VEHICLES` = 20,
