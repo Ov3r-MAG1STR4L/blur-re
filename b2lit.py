@@ -33,6 +33,8 @@ MAX_EDGE = 12.0       # m: lit triangles longer than this cut once in 4 (4 m x 3
                       # for 122 slots; 12 m x 1: 1.85 M, measured on a 5 % sample 2026-11-16)
 NOLM = (1.25, 0.32)   # Blur 2 fallback without lightmap: 1.25 N.L + 0.32 (calibration knob)
 MAUVE = np.array((0.86, 0.71, 1.0))   # empty texels of the lightmap pages
+LIGHT_FLOOR = 0.15    # calibration knob (2026-11-28): Business Bay, 9.6 % of the vertices under light 0.06 (shown ~6 % of
+                      # the albedo: black); Unity lifts them with its run-time exposure, Blur does not
 MAT_SIZE = 256        # material map side (2026-11-16: 1024 maps on every model ran Blur, 32-bit, out of memory)
 REFLECT_DEFAULT = (100, 0, 128)   # reflective material without a material map (calibration knob)
 DETAIL = 0.005        # small far triangles dropped: area < DETAIL * distance (as b2decor)
@@ -147,7 +149,7 @@ def colours(data, tris):
                 continue                                       # all empty: fallback light kept
             lit[j][e] = lit[j][~e].mean(0)
             L[i] = lit[j]
-    return encode(L)
+    return encode(np.maximum(L, LIGHT_FLOOR))
 
 
 def jobs(data, laps, count):
@@ -189,7 +191,8 @@ def jobs(data, laps, count):
         img = Image.new("RGBA", (ATLAS, ATLAS))
         mat = Image.new("RGB", (ATLAS, ATLAS))
         for k, i in texs.items():
-            img.paste(data["tex"][k].resize((CELL, CELL), Image.LANCZOS), ((i % per) * CELL, (i // per) * CELL))
+            cell = data["tex"][k].resize((CELL, CELL), Image.LANCZOS)
+            img.paste(bleed(cell) if is_cut else cell, ((i % per) * CELL, (i // per) * CELL))
             mat.paste(material_cell(data.get("mat", {}).get(k)), ((i % per) * CELL, (i // per) * CELL))
         if not is_cut:      # 2026-11-23: Unity alpha = gloss etc., not holes; any alpha < 128 switched the writer to
             img = img.convert("RGB")   # 1-bit transparency, which the shader draws BLACK (roads seen black in game)
@@ -202,6 +205,22 @@ def jobs(data, laps, count):
         refl = any(data.get("mat", {}).get(k) is not None for k in texs)
         res.append((img, mt, mat.resize((MAT_SIZE, MAT_SIZE)) if refl else None, is_cut))   # none: template's own small map
     return res
+
+
+def bleed(im):
+    """cut-out cell (RGBA): alpha made sharp (>= 128 kept, as the shader's clip(alpha - 0.5)) and every cut texel
+    given the colour of the nearest kept one. 2026-11-28, leaves / fences black at the edges and from afar: under the
+    holes Unity's textures are black, and filtering / mipmaps mixed that black into the kept texels"""
+    from PIL import Image
+    from scipy.ndimage import distance_transform_edt
+    a = np.asarray(im)
+    keep = a[:, :, 3] >= 128
+    if not keep.any():
+        return im
+    _, (iy, ix) = distance_transform_edt(~keep, return_indices=True)
+    out = a[iy, ix].copy()
+    out[:, :, 3] = np.where(keep, 255, 0)
+    return Image.fromarray(out)
 
 
 def material_cell(m):
@@ -265,6 +284,10 @@ def _selftest():
     sub = light_split(3 * P, uv, uv)                           # edges 30-34 m > MAX_EDGE: one cut
     assert len(sub) == 4 and abs(sum(area(p) for p, _, _ in sub) - area(3 * P)) < 1e-6
     assert encode(np.array([0, 1, 4, 9]).astype(float)).tolist() == [0, 128, 255, 255]
+    from PIL import Image
+    c = np.zeros((4, 4, 4), np.uint8); c[0, 0] = (200, 100, 50, 200)   # one kept texel, the rest black and cut
+    b = np.asarray(bleed(Image.fromarray(c)))
+    assert (b[:, :, :3] == (200, 100, 50)).all() and b[0, 0, 3] == 255 and b[3, 3, 3] == 0
     print("b2lit selftest OK:", len(parts), "tiling pieces,", len(sub), "light pieces")
 
 

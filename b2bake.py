@@ -19,9 +19,22 @@ import b2decor  # noqa: E402
 SUN = np.array([0.45, 0.8, 0.4]) / np.linalg.norm([0.45, 0.8, 0.4])   # game axes; still a guess
 SUN_COLOUR = np.array([1.0, 0.95, 0.85])
 AMBIENT = np.array([1.0, 1.0, 1.0])                                     # _BakedColour of the materials seen: white
-EXPOSURE = 2.2      # 4.0 washed light facades to white in game (2026-11-10). Unity adapts exposure at run time (Blur2SceneExposure); (A * B.z)^2 over Dubai's lightmaps:
+EXPOSURE = 1.8      # 2026-11-28: 2.2 found too bright in game (user: "le soleil un peu fort"); 4.0 washed light facades to white in game (2026-11-10). Unity adapts exposure at run time (Blur2SceneExposure); (A * B.z)^2 over Dubai's lightmaps:
                     # median 0.25 (10 % 0.016, 90 % 0.55) -> the median lit surface shows its albedo
 # B.y (sun visibility) is ~0 on the used texels of the pages measured: the sun term hardly counts
+
+
+DECAL_LIFT = 0.05   # m (calibration knob). _ZWrite 0 materials (434 decals, queue 2501) lie on the road / walls: Unity
+                    # draws them after, without depth write; in Blur they are cut-out models at the same depth ->
+                    # z-fighting (flicker, 2026-11-28). Lifted towards their visible side instead.
+
+
+def lift(T, mirror):
+    """triangle (3x3, game axes) moved DECAL_LIFT along its front normal (Unity winding: the standard cross product
+    points to the visible side; the x/z flip to game axes is a rotation, a mirrored transform reverses it)"""
+    n = np.cross(T[1] - T[0], T[2] - T[0])
+    n = n / (np.linalg.norm(n) or 1)
+    return T + n * (-DECAL_LIFT if mirror else DECAL_LIFT)
 
 
 def extract(data_dir, laps, route, radius=300.0):
@@ -68,15 +81,19 @@ def extract(data_dir, laps, route, radius=300.0):
             te = envs.get("_BaseMap")
             if te is None or not te.m_Texture.path_id:
                 continue
-            k = te.m_Texture.path_id
+            ec = envs.get("_EnvironmentCube")
+            envc = bool(ec is not None and ec.m_Texture.path_id)
+            decal = fl.get("_ZWrite", 1) < 0.5
+            opaque = (envc or fl.get("_AlphaTest", 0) < 0.5) and not decal
+            # 2026-11-28: key = (texture, alpha kept). Keyed by texture alone, the first material decided for all the
+            # others: 16 textures are shared by an opaque and a cut-out material (holes in opaque walls, or cut-outs
+            # drawn as solid blocks)
+            k = (te.m_Texture.path_id, not opaque)
             if k not in tex:
                 t = te.m_Texture.read()
                 tex[k] = None if t.m_Name.startswith("mdl_") else t.image.convert("RGBA")
-                ec = envs.get("_EnvironmentCube")
-                env = ec is not None and ec.m_Texture.path_id
-                props = mp.read().m_SavedProperties
-                floats = dict(props.m_Floats) if hasattr(props, "m_Floats") else {}
-                if tex[k] is not None and (env or floats.get("_AlphaTest", 0) < 0.5) and floats.get("_ZWrite", 1) > 0.5:
+                env = envc
+                if tex[k] is not None and opaque:
                     # (_ZWrite 0 = blended glass / decals / veils, 627 materials: their alpha kept -> cut-out models,
                     # fully transparent parts become holes instead of black; ponytail: no real blending, cut at 50 %)
                     tex[k].putalpha(255)        # alpha = reflection mask or unused: only _AlphaTest cuts (2026-11-16)
@@ -93,9 +110,11 @@ def extract(data_dir, laps, route, radius=300.0):
                     lm[page] = tuple(np.asarray(x.m_Texture.read().image.convert("RGB"))
                                      for x in (a, b))         # uint8: 479 pages near Marina
             sc, of = np.array([te.m_Scale.x, te.m_Scale.y]), np.array([te.m_Offset.x, te.m_Offset.y])
+            mirror = np.linalg.det(m[:3, :3]) < 0
             for t in np.array(sub, int).reshape(-1, 3):
                 if d[t].min() <= radius:
-                    tris.append((k, page, P[t], uv[t] * sc + of, uv1[t] if page else None))
+                    tris.append((k, page, lift(P[t], mirror) if decal else P[t], uv[t] * sc + of,
+                                 uv1[t] if page else None))
     return {"tex": tex, "lm": lm, "tris": tris, "mat": mat}
 
 
@@ -209,3 +228,14 @@ def page_models(data, pages, laps, count, size=1024, max_verts=10000):
 def _ny(P):
     n = np.cross(P[1] - P[0], P[2] - P[0])
     return n[1] / (np.linalg.norm(n) or 1)
+
+
+def _selftest():
+    """decal lift: along the front normal, reversed for a mirrored transform, distance DECAL_LIFT"""
+    T = np.array([[0, 0, 0], [0, 0, 1], [1, 0, 0]], float)       # cross = (0, 1, 0): visible from above
+    assert np.allclose(lift(T, False) - T, [0, DECAL_LIFT, 0]) and np.allclose(lift(T, True) - T, [0, -DECAL_LIFT, 0])
+    print("b2bake selftest OK")
+
+
+if __name__ == "__main__":
+    _selftest()

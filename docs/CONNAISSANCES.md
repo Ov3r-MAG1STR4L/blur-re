@@ -4832,3 +4832,23 @@ Détails : `POWERUP_BEHAVIOUR_STUDY.md` (v3).
   blocs passent par la DLL. Pour une voiture courbée sur une surface de zone, on retire la composante **le long de la
   normale de la surface** au lieu de y : la poussée reste le long du mur. Toute autre voiture : y retiré, comme le
   jeu. Journal « nitro: vehicle N boosted on a surface… ». Ancienne DLL : `b2gravity_v17d.dll.bak`.
+
+## Rendu du décor de Blur 2 : feuilles noires, scintillement, ombres, soleil (2026-11-28, code corrigé, pas vu en jeu)
+- **Feuilles / grillages noirs (Fort : shader + données)** : le shader découpe net (`clip(alpha − 0,5)`, voir G7), la
+  transparence marche donc ; sous les trous, les textures Unity sont **noires**, et le filtrage / les mipmaps mêlent ce
+  noir aux texels gardés (franges de près, feuille sombre de loin). `b2lit.bleed` : sur les modèles découpés, alpha
+  rendu net (≥ 128 → 255, sinon 0) et chaque texel coupé prend la couleur du texel gardé le plus proche
+  (`distance_transform_edt`). Verre semi-transparent : toujours plein ou trou (pas de mélange dans ce shader).
+- **Scintillement (Fort : données Unity)** : aucun LODGroup dans Blur2DubaiTest (écarté). 434 matériaux `_ZWrite` 0,
+  file 2501, `_AlphaTest` 1 = **décalques** posés sur route et murs : Unity les dessine après, sans écrire la
+  profondeur ; dans Blur, modèles découpés à la même profondeur → z-fighting. `b2bake.lift` les décolle de
+  `DECAL_LIFT` = 5 cm vers leur face visible (produit vectoriel du sens Unity, inversé si la matrice est miroir).
+- **Textures partagées (Confirmé, comptage)** : 16 des 439 textures servent à un matériau opaque et à un matériau
+  découpé ; le premier rencontré décidait pour tous (trous dans des murs, découpes pleines). Clé de texture de
+  `b2bake.extract` = (texture, alpha gardé).
+- **Zones noires (Confirmé, mesure Business Bay, 1,39 M sommets)** : lumière < 0,06 (affichée ~6 % de l'albedo) sur
+  9,6 % des sommets, < 0,016 sur 3 % ; 0,8 % des triangles seulement sans lightmap. Unity relève ces zones par son
+  exposition automatique. `b2lit.LIGHT_FLOOR` = 0,15 (réglage) : lumière minimale par sommet.
+- **Soleil trop fort (utilisateur)** : le terme soleil compte peu (B.y ≈ 0), c'est l'exposition : `EXPOSURE` 2,2 → 1,8.
+- `b2track.MAPS` pointait encore sur les anciens tracés (sans chemins secondaires) et l'ancienne grille de Dubai
+  Island : corrigé (`*_trace_v2.json`, grille (−464,5 ; 471,5)). Builds du 24/11 gardés en `files_2026-11-24.bak`.

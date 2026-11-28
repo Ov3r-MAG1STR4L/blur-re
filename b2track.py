@@ -44,8 +44,9 @@ LIVE = os.path.join(os.environ["USERPROFILE"], "AppData", "LocalLow", "Personal 
                     "Blur 2 Dubai Test", "Player.log")
 MODS = os.path.join(config.JEUX, "blur_extracted", "mods")
 BACKUP = os.path.join(MODS, "b2_dubai_marina", "backup_blur_test")    # Blur_test originals, shared by the 4 routes
-ROUTES = {1: ("Business Bay", (90, -174)), 2: ("Dubai Island", (-540, 482)), 3: ("Construction", (429, -1014)),
-          4: ("Marina", (-647, 509.5))}                                  # official grids (Marina: real start gantry)
+ROUTES = {1: ("Business Bay", (90, -174)), 2: ("Dubai Island", (-464.5, 471.5)), 3: ("Construction", (429, -1014)),
+          4: ("Marina", (-647, 509.5))}   # official grids (Marina: real start gantry; Dubai Island moved 80 m forward,
+                                          # 2026-11-23: rows 3+ fell off the end of the road)
 ROUTE_RX = re.compile(r"SURVEY_TRACK_LOAD_BEGIN .*Route 0?(\d+)")
 
 
@@ -56,7 +57,7 @@ def maps():
         out["dubai%d" % r] = dict(
             title="Dubaï %d - %s" % (r, name), route=r, name=name, grid=grid, build=True,
             lap=glob.glob(os.path.join(DUBAI, "lap_route%d_*.csv" % r))[0],
-            track=os.path.join(DUBAI, "marina_trace.json" if r == 4 else "dubai_route%d_trace.json" % r),
+            track=os.path.join(DUBAI, "marina_trace_v2.json" if r == 4 else "dubai_route%d_trace_v2.json" % r),
             out=os.path.join(MODS, "b2_dubai_" + slug))
     for f in sorted(glob.glob(os.path.join(config.JEUX, "blur2_dessin", "*", "*_map.npz"))):
         month, city = os.path.basename(os.path.dirname(f)), os.path.basename(f)[:-8]
