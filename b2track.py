@@ -45,7 +45,7 @@ LIVE = os.path.join(os.environ["USERPROFILE"], "AppData", "LocalLow", "Personal 
 MODS = os.path.join(config.JEUX, "blur_extracted", "mods")
 BACKUP = os.path.join(MODS, "b2_dubai_marina", "backup_blur_test")    # Blur_test originals, shared by the 4 routes
 ROUTES = {1: ("Business Bay", (90, -174)), 2: ("Dubai Island", (-464.5, 471.5)), 3: ("Construction", (429, -1014)),
-          4: ("Marina", (-647, 509.5))}   # official grids (Marina: real start gantry; Dubai Island moved 80 m forward,
+          4: ("Marina", (-435, 473))}      # official slot 0 (as b2paths; Marina's old gantry (-647, 509.5) gave start_m 216; Dubai Island moved 80 m forward,
                                           # 2026-11-23: rows 3+ fell off the end of the road)
 ROUTE_RX = re.compile(r"SURVEY_TRACK_LOAD_BEGIN .*Route 0?(\d+)")
 
