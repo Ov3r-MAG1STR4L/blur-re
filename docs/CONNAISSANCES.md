@@ -293,7 +293,8 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
   - Build `reverse_studio14` (`--lan`) installé dans Blur_test (sauvegardes `.avant_lan14`), `lan_pack/files` rempli
     (`photoss` exclu du pack). À réessayer en jeu avant le zip.
   - City Breach R (utilisateur, sur la carte) : `AltTwo` retiré finalement, `AltOne` / `AltThree` / `AltFour` /
-    `AltFive` toujours ouverts (seule `JunctionThree` avait une règle 9). Build `reverse_studio15`.
+    `AltFive` toujours ouverts (seule `JunctionThree` avait une règle 9). Build `reverse_studio15`. Installé dans Blur_test,
+    `lan_pack/files` rempli (76 fichiers, `aimods.dll` + licence de Md compris). À tester en jeu avant le zip.
   - New York : Brooklyn Tour (Dumbo 3) se joue à l'envers **sans rien ajouter** (sa rampe n'est pas utile),
     Manhattan View (Dumbo 2) non. Pack LAN : `USA_NY_Dumbo_3R` sans objet (`LAN_NO_OBJECTS`, raccourcis rendus),
     `USA_NY_Dumbo2R` retirée (`LAN_EXCLUDE`).
