@@ -1349,6 +1349,17 @@ Releases : 2.6.0 (16/11), 2.6.1 (17/11), 2.6.2 (18/11), 2.7.0 (19/11), 2.7.1 (21
       (caméra). `aimods.txt` : `Preset=player` / `md` / `off` pour trouver le mod en cause sans recompiler.
       Piste de l'utilisateur : Jump The Gun (géré par Hand of God, qui remet les voitures en place : vitesse à la
       remise en piste) ; retiré de l'emplacement 1 ({0 2 4 6 7}). À réessayer en jeu.
+      **3e plantage (2026-11-28, `Blur.exe.17320.dmp`, même endroit, 22 min de course : remise en piste d'une IA)**.
+      `edx` = `[esi+0x28]` = voiture en cause : 8, 16, puis 4 = Battering Ram / Titanium Armour / Stable Frame en
+      emplacement 1 (aucune n'avait Front Runner ; sans mods : aucun plantage, utilisateur). `OnActivateSpecialFX`
+      (`multiplayer.bin`) : ces mods (et Iron Fist, Scrambler, Shielded Bay, Last Gasp, Silent Running, Vampiric
+      Wreck, Laser Sight, Drifter) ont un effet d'activation dont les versions Local / Internal se dessinent dans
+      la vue de la voiture : pour une IA, pas de vue. **Fort** (corrélation 3 / 3 + mécanisme). Pack : seulement les
+      mods sans effet : emplacement 1 Front Runner ; 2 Decoy Drop, Magnetic Field, Splash Damage, Shielding
+      Efficiency, Adaptive Shielding, Safety Net ; 3 ECM, Bribe, Mastermine. Pas encore testé en jeu.
+- **Zip du pack LAN v1 (2026-11-28)** : `Jeux_WII\Blur_Reverse_LAN_v1.zip` (30 Mo, 87 entrées : `Installer.bat`,
+  `Desinstaller.bat`, `install.ps1`, LISEZMOI, `files` du build `reverse_studio16` + `aimods`). Reverses vérifiées
+  en jeu par l'utilisateur ; mods des IA « sans effet » pas encore essayés en course.
   - Jonctions : sans règle du tout, les IA ne prenaient toujours pas City Breach R `AltThree` (le shunt si). La
     règle 9 est remise, état de départ « ouvert » (b = 1) sur les jonctions de `OPEN_JUNCTIONS` (hypothèse : règle
     de répartition qui bascule après N voitures pendant T s). Build `reverse_studio16`. Installé dans Blur_test, `lan_pack/files`

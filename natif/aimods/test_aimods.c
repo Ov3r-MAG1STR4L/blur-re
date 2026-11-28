@@ -36,7 +36,7 @@ int main(int argc, char **argv)
     check(k == 21, "dead Drifter block replaced by nops");
     check(!memcmp(g + 0xC8, SLOT1, 20) && !memcmp(g + 0xA0, SLOT2, 20) && !memcmp(g + 0xB4, SLOT3, 20), "3 tables in place");
     for (i = 0; i < 20; i++) {
-        static const int ok1[] = {0, 2, 4, 6, 7, 2}, ok2[] = {8, 9, 10, 11, 12, 13, 14, 15}, ok3[] = {16, 17, 18, 21, 22, 23};
+        static const int ok1[] = {2, 2, 2, 2, 2, 2}, ok2[] = {8, 9, 11, 12, 13, 14, 8, 8}, ok3[] = {16, 18, 23, 16, 16, 16};
         int a = 0, b = 0, c = 0, j;
         for (j = 0; j < 6; j++) a |= SLOT1[i] == ok1[j];
         for (j = 0; j < 8; j++) b |= SLOT2[i] == ok2[j];

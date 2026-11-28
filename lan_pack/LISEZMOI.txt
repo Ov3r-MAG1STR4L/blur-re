@@ -6,10 +6,13 @@ Contenu :
 - Une tuile « Reversed Maps v1 » dans le menu LAN : une course par circuit inversé, power-ups.
 - 19 IA en course perso (plugin ai19), difficulté montée d'un cran (Normal / Difficile / Hardcore)
   en course perso LAN et en écran partagé.
-- Les IA ont des mods en course perso (avec l'option Mods activée) : un mod par emplacement,
-  toujours le même pour une IA donnée, sur chaque PC. D'après le patch « IA avec mods » de Md
-  (Blur Map Builder, licence MIT : amax\dlls\LICENSE_aimods.txt), appliqué en mémoire par
-  amax\dlls\aimods.dll (Blur.exe n'est pas modifié).
+- Les IA ont des mods en course perso (avec l'option Mods activée) : Front Runner, plus un mod
+  parmi Leurre / Aimant / Dégâts de zone / Bouclier supérieur / Bouclier renforcé / Filet de
+  sécurité, plus un parmi CME / Pot-de-vin / Démineur. Toujours le même pour une IA donnée, sur
+  chaque PC. D'après le patch « IA avec mods » de Md (Blur Map Builder, licence MIT :
+  amax\dlls\LICENSE_aimods.txt), appliqué en mémoire par amax\dlls\aimods.dll (Blur.exe n'est
+  pas modifié). En cas de plantage en course : mettre Preset=off dans amax\dlls\aimods.txt
+  (IA sans mods), tous les joueurs de la partie pareil.
 - Aussi en carrière : les IA tiennent mieux leur trajectoire (moins de zigzags) et Shannon,
   le dernier boss, est plus coriace (« Evil Shannon »).
 
