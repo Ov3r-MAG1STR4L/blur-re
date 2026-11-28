@@ -53,6 +53,8 @@ static Var vars[] = {   /* objects found from their constructor calls (mov ecx, 
 typedef struct { const char *key; float value; } Set;
 static Set sets[] = {
     {"Drone", 0.f},               /* 1 = the photo mode of the pause menu is a drone too */
+    {"PadDrivesCar", 1.f},        /* 1 = in the drone the pad drives the car, keyboard + mouse fly the drone and run the
+                                     photo screen (2026-11-28); 0 = both devices everywhere (the pad flies the drone) */
     {"DroneKey", 71.f},           /* virtual-key code (71 = G): in a race, straight to the drone (plugin photoss opens the
                                      photo mode on the same key, CMN_G); in flight, back to the race */
     {"Gravity", 9.81f},           /* m/s2 */
@@ -464,6 +466,105 @@ static Quat qease(Quat a, Quat t, float k)   /* normalised lerp, shortest way */
     return qnorm(a);
 }
 
+/* ---- split controls (2026-11-28): drive the car with the pad while the drone flies on the keyboard ----
+   Blur PC merges keyboard, mouse and pad into one C_GameInput per player (source: GameControls.cpp,
+   SetupAmaxUserControlsPC): the car (RaceLogicCore::SendControls), the photo screen's menu actions and the photo camera
+   all read it. C_GameInput::Update (0x8435A0, ecx = input; +4 press threshold, +8 buttons (0x10 each: +0 value,
+   +8 input tree, +0xC device type), +0x10 count, +0x14 axes (8 each: +0 value, +4 input tree), +0x1C count) is
+   replaced by the same loop that tells the two leaf functions which device types to mute for the entry being
+   updated: C_ButtonInputFromDevice::GetValueAndDevice (0x843C90, vtable slot 0xEADDDC) and
+   C_AxisInputFromDevice::GetValue (0x843D50, slot 0xEADDEC); leaf +8 = device, device +0x34 = type (0 keyboard,
+   1 mouse, 2..5 pads). Car buttons 32..60 and axes 10..12 (steering, digital steering, pitch): pad only.
+   Menu buttons 61..80 and photo / menu axes 13..22: keyboard + mouse only. Only while the drone flies. */
+#define DEV_KEYS 0x03u
+#define DEV_PADS 0x3Cu
+static unsigned split_mask;   /* game thread, inside gi_update only */
+static int split_now(void)
+{
+    LARGE_INTEGER now;
+    if (!drone_on || set("PadDrivesCar") == 0.f) return 0;
+    QueryPerformanceCounter(&now);
+    return now.QuadPart - photo_seen < freq.QuadPart / 4;
+}
+static void rec_update(void *rec, float th)   /* C_GameInputButton::Update (thiscall, callee pops) */
+{
+    __asm { push th
+            mov ecx, rec
+            mov eax, 0x8431B0
+            call eax }
+}
+static float axis_value(void *inp)
+{
+    float r;
+    __asm { mov ecx, inp
+            mov eax, [ecx]
+            call dword ptr [eax + 4]
+            fstp r }
+    return r;
+}
+static void __stdcall gi_update(unsigned char *gi)
+{
+    int split = split_now(), i, n = *(int *)(gi + 0x10);
+    float th = *(float *)(gi + 4);
+    unsigned char *b = *(unsigned char **)(gi + 8);
+    for (i = 0; i < n; i++) {
+        split_mask = !split ? 0 : (i >= 32 && i <= 60) ? DEV_KEYS : (i >= 61 && i <= 80) ? DEV_PADS : 0;
+        rec_update(b + i * 0x10, th);
+    }
+    b = *(unsigned char **)(gi + 0x14);
+    n = *(int *)(gi + 0x1C);
+    for (i = 0; i < n; i++) {
+        void *in = *(void **)(b + i * 8 + 4);
+        split_mask = !split ? 0 : (i >= 10 && i <= 12) ? DEV_KEYS : (i >= 13 && i <= 22) ? DEV_PADS : 0;
+        *(float *)(b + i * 8) = in ? axis_value(in) : 0.f;
+    }
+    split_mask = 0;
+}
+static __declspec(naked) void stub_gi(void)
+{
+    __asm { push ecx
+            call gi_update
+            ret }
+}
+static __declspec(naked) void leaf_button(void)   /* thiscall (this, int *device), returns st0, ret 4 */
+{
+    __asm {
+        mov eax, split_mask
+        test eax, eax
+        jz b_org
+        mov edx, [ecx + 8]
+        mov edx, [edx + 0x34]
+        cmp edx, 31
+        ja b_org
+        bt eax, edx
+        jnc b_org
+        fldz
+        ret 4
+    b_org:
+        mov eax, 0x843C90
+        jmp eax
+    }
+}
+static __declspec(naked) void leaf_axis(void)     /* thiscall (this), returns st0 */
+{
+    __asm {
+        mov eax, split_mask
+        test eax, eax
+        jz a_org
+        mov edx, [ecx + 8]
+        mov edx, [edx + 0x34]
+        cmp edx, 31
+        ja a_org
+        bt eax, edx
+        jnc a_org
+        fldz
+        ret
+    a_org:
+        mov eax, 0x843D50
+        jmp eax
+    }
+}
+
 static void __cdecl drone_pre(unsigned cam, float period)
 {
     float *pos = (float *)(size_t)(cam + 0x2C), *orient = (float *)(size_t)(cam + 0x38);
@@ -520,7 +621,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
             yaw = (float)(key('E') - key('A'));
             kt = thr; kp = pitch; kr = roll; ky = yaw;   /* keys only: the follow modes' tuning */
         }
-        if (xinput_get && xinput_get(0, &xs) == ERROR_SUCCESS) {
+        if (!split_now() && xinput_get && xinput_get(0, &xs) == ERROR_SUCCESS) {   /* split: the pad is the car's */
             thr += stick(xs.Gamepad.sThumbLY);
             yaw += stick(xs.Gamepad.sThumbLX);
             roll += stick(xs.Gamepad.sThumbRX);
@@ -885,6 +986,40 @@ static int patch_call(unsigned addr, const unsigned char *orig, int len, void *d
     return 1;
 }
 
+static int patch_ptr(unsigned addr, unsigned orig, void *dest)   /* a vtable slot */
+{
+    unsigned *slot = (unsigned *)(size_t)addr;
+    DWORD old;
+    if (IsBadReadPtr(slot, 4) || *slot != orig) { say("slot 0x%X not the expected one: NOT patched", addr); return 0; }
+    if (!VirtualProtect(slot, 4, PAGE_READWRITE, &old)) { say("VirtualProtect failed at 0x%X", addr); return 0; }
+    *slot = (unsigned)(size_t)dest;
+    VirtualProtect(slot, 4, old, &old);
+    return 1;
+}
+static void split_install(void)
+{
+    static const unsigned char GI_ORIG[16] = {0x53, 0x55, 0x56, 0x8B, 0xF1, 0x8B, 0x5E, 0x10,
+                                              0x57, 0x85, 0xDB, 0x7E, 0x1C, 0x33, 0xFF, 0x90};
+    unsigned char *site = (unsigned char *)0x8435A0;
+    DWORD old;
+    if (IsBadReadPtr(site, 16) || memcmp(site, GI_ORIG, 16)) { say("GameInput::Update not the expected bytes: no split controls"); return; }
+    if (!patch_ptr(0xEADDDC, 0x843C90, leaf_button)) return;
+    if (!patch_ptr(0xEADDEC, 0x843D50, leaf_axis)) { patch_ptr(0xEADDDC, (unsigned)(size_t)leaf_button, (void *)0x843C90); return; }
+    if (!VirtualProtect(site, 8, PAGE_EXECUTE_READWRITE, &old)) { say("VirtualProtect failed at GameInput::Update"); return; }
+    {   /* the game thread runs this function: one aligned 8-byte write (jmp rel32 + the 3 next bytes kept) */
+        unsigned char nb[8];
+        LONGLONG cur = *(volatile LONGLONG *)site, neu;
+        memcpy(nb, site, 8);
+        nb[0] = 0xE9;
+        *(int *)(nb + 1) = (int)((unsigned char *)stub_gi - (site + 5));
+        memcpy(&neu, nb, 8);
+        InterlockedCompareExchange64((volatile LONGLONG *)site, neu, cur);
+    }
+    VirtualProtect(site, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), site, 5);
+    say("split controls ready (PadDrivesCar=%g): in the drone, pad = car, keyboard + mouse = drone", set("PadDrivesCar"));
+}
+
 static int built(const Var *v)   /* object constructed (vtable is set last) and it is the variable we expect */
 {
     const unsigned *o = (const unsigned *)(size_t)v->obj;
@@ -920,6 +1055,7 @@ static DWORD WINAPI worker(LPVOID p)
     }
     if (!patch_call(0x4119F2, ORIG_PRE, 5, stub_pre)) return 0;
     if (!patch_call(0x411A13, ORIG_POST, 5, stub_post)) return 0;
+    split_install();
     say("menu photo: %s; key %d = race <-> drone", set("Drone") != 0.f ? "drone" : "normal", key);
     for (;;) {
         DWORD pid = 0;

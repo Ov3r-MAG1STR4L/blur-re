@@ -345,6 +345,57 @@ analyzeHeadless.bat C:\Appli\ghidra\projects\Blur Blur -process Blur.exe -noanal
     voitures quand la fréquence d'images change. Diagnostic au journal (toutes les 2 s) : nombre de changements
     des 4 copies de la position de la voiture suivie (+0x130, +0xF0, +0x1CC, +0x5B0) contre le nombre de pas de
     caméra ; la copie qui change à chaque image doit être celle de l'affichage. À lire après le prochain essai.
+    **Lu (journal de Blur_test, 2026-11-28)** : 240 pas de caméra / 2 s (60 i/s) contre 110-120 changements des
+    copies +0x130, +0xF0 et +0x5B0, pour le joueur et pour les IA (voitures 1 à 14) : **la position bouge à chaque
+    image** ; +0x1CC parfois moins (copie secondaire). Les voitures calculées sur la machine ne saccadent donc pas.
+    Les joueurs distants en ligne n'ont jamais été mesurés (voir « Voitures distantes en ligne »).
+  - **Commandes séparées (2026-11-28, construit, pas testé en jeu)** : demande de l'utilisateur, piloter sa voiture à
+    la manette pendant que le drone vole au clavier. Cause (source privée, `GameControls.cpp`) : Blur PC fusionne
+    clavier, souris et manette dans un seul `C_GameInput` par joueur, lu par la voiture
+    (`RaceLogicCore::SendControls`, coupée tant que la course est en pause : d'où l'`UnPause` de `photoss`), par
+    les actions de menu de l'écran photo (manette A = photo, B = retour, Y = effets…) et par la caméra photo ; le
+    drone lisait aussi la manette en XInput. Exe vendu (**Fort**, désassemblé) : `C_GameInput::Update` 0x8435A0
+    (ecx = entrée ; +4 seuil, +8 boutons de 0x10 octets : +0 valeur, +8 arbre d'entrées, +0xC type d'appareil ;
+    +0x10 nombre ; +0x14 axes de 8 octets : +0 valeur, +4 arbre ; +0x1C nombre), mise à jour d'un bouton 0x8431B0
+    (thiscall, seuil). Feuilles : `C_ButtonInputFromDevice::GetValueAndDevice` 0x843C90 (vtable 0xEADDD8, case
+    0xEADDDC) et `C_AxisInputFromDevice::GetValue` 0x843D50 (vtable 0xEADDE8, case 0xEADDEC) ; feuille +8 = appareil,
+    appareil +0x34 = type (0 clavier, 1 souris, 2..5 manettes). Numéros de l'exe : boutons voiture 32..60
+    (Throttle..UsePickupBackward), boutons de menu 61..80, axes voiture 10..12 (direction, direction numérique,
+    tangage ; table 0xE65268), axes photo et menu 13..22. `photocam.dll` remplace `Update` par la même boucle (saut
+    écrit en un seul bloc de 8 octets) et coupe, pendant le vol du drone seulement : clavier + souris pour la
+    voiture, manettes pour les menus et la caméra photo ; le drone n'écoute plus la manette. Réglage `PadDrivesCar`
+    (1 ; 0 = comme avant). Installé dans Blur_test (`photocam.dll.avant_split` = version d'avant).
+- **Voitures distantes en ligne (source privée, 2026-11-28, Fort pour le code, à mesurer en jeu)** : chaque machine
+  envoie l'état de ses voitures toutes les 100 ms (`NET_VEHICLE_UPDATE_TIME`, `Multiplayer.VehicleUpdateFrequencyInMilliseconds`
+  dans l'exe ; plus tôt sur un évènement) : 24 octets (position, orientation, vitesses, n° d'image physique depuis
+  le départ) + commandes (gaz, frein, direction). Les voitures distantes sont **simulées sur place**
+  (`CONTROL_TYPE_NETWORK`, `racingphysics/.../carnetworkphysics.cpp`, `networkupdate.cpp`, `car.cpp`) avec ces
+  commandes, et un **ressort** (force + couple, bornés) les tire vers l'état reçu prolongé jusqu'à l'image
+  courante ; la force s'éteint en 60 images de prédiction (`timeFactor`). Si l'écart dépasse **2,5 m** de côté
+  (2,5 + v/20 m en long) ou 60° d'orientation : **téléportation** (`NetworkJump`). Horloge : images physiques de
+  1/60 s comptées depuis le départ ; à la réception, l'horloge locale est **avancée d'un coup**
+  (`PhysicsTimer::NetworkCatchUp`) si l'état reçu est en avance, d'après l'aller-retour mesuré. Pas de lissage
+  d'affichage : la carrosserie est la physique. Explique les symptômes (« parkinson », téléportations, parfois
+  fluide) : paquets en retard ou irréguliers (relais, perte) → prédiction longue puis correction brusque ; au-delà
+  de 2,5 m → saut ; sauts d'horloge du rattrapage → toutes les voitures distantes extrapolées d'un coup. Les
+  seuils de saut ne sont pas des variables dans l'exe vendu (constantes) ; `RunCatchUp`, `CarNetworkJumpToPredicted`,
+  `ResetRoundTrip`, `UseShortestSlerp` et `PatchAroundDeath` en sont. Physique : pas fixes de 1/60 s accumulés sur
+  le temps réel (`CalcNumberOfSteps`), au plus `Game.MaxPhysicsUpdates` (4) simulés par image, l'horloge avance
+  quand même (sous 15 i/s le jeu perd du temps). Plugin AMAX `fps` : 60 i/s seulement sur `Hud.lua` / `IntroRace` /
+  `SpWrecked`, 120 ailleurs, **mode photo compris** ; le mode photo coupe aussi les niveaux de détail
+  (`StartPhotoCamera` : `Lod::g_LodEnabled = false`), donc plus lourd à afficher.
+- **Inactivité en ligne** (source privée, `VLC_MP_IdleKickController`) : sans commande de la voiture pendant 30 s
+  (`GhostInactiveTimeLimit`), la voiture passe en fantôme puis le joueur peut être exclu. Le drone en ligne doit
+  donc laisser la voiture pilotée (commandes séparées ci-dessus).
+- **Drone en ligne (analyse 2026-11-28, rien de construit)** : la caméra photo est purement locale (rien n'est
+  envoyé : l'état réseau vient de la physique de sa propre voiture). En ligne, `Paused.lua` verrouille Photo comme en
+  LAN et `photoss` le déverrouille déjà (`IsNetworkRace` vaut pour les deux) ; G ouvre le mode photo depuis le HUD
+  sans passer par la pause. Dans une course réseau, `Pause` ne fige que les commandes (`RLC::SetPaused`), pas le jeu.
+  Ce qu'AMAX contrôle n'est pas touché (serveurs, connexion `amax_auth.asi`, plugins) ; les modules de
+  `amax\dlls` sont chargés par le proxy `d3d9.dll`, sans vérification connue. Obstacles : Blur_test n'a pas
+  `amax_auth.asi` / `amax_pfp.dll` / `blur_rpc.dll` (pas de connexion en ligne depuis la copie) et le jeu installé
+  ne doit pas être modifié ; `DebugKeyCombos=1` (F10 gèle le jeu local) à couper en ligne ; LOD coupés en photo
+  (images par seconde, donc réseau, plus irréguliers).
 - **Interface cachée** : `UISystem.Render(false)` (utilisé par `PhotoMode.lua` pendant la prise). Plugin
   `photoss` v0.3 : touche **H** (`CMN_H`) = interface cachée / affichée ; tout changement d'écran la réaffiche.
   **À tester en jeu.**

@@ -17,6 +17,8 @@ DebugKeyCombos=1
 # --- FPV drone (photo mode) ---
 Drone=0
 # 1 = the photo mode of the pause menu is a drone too (0 = normal photo)
+PadDrivesCar=1
+# 1 = in the drone the pad drives the car, keyboard + mouse fly the drone and run the photo screen; 0 = pad flies the drone
 DroneKey=71
 # race <-> drone (virtual-key code, 71 = G). Must match DRONE_KEY in the photoss plugin
 Gravity=9.81
