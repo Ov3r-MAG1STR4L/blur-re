@@ -402,6 +402,9 @@ tuiles affichées = `MultiplayerConfig.online_playlists` (en ligne), `system_lin
 `splitscreen_playlists`. `MultiplayerFeature` (`IsPlaylist`) donne les catégories (community_events, hardcore…).
 
 ### Distribution : un seul zip, le pack LAN étendu
+- **2026-11-30 : un dépôt public dédié, comme Blur music** (l'utilisateur ne veut pas d'un zip seul) :
+  `blur-reversed-maps` (README EN / FR, releases, avis de mise à jour), zip construit par `lan_pack/make_zip.py`.
+  Préparé et testé hors jeu, publication sur accord de l'utilisateur.
 - On garde `lan_pack/` (installateur / désinstallateur réversibles déjà testés) et on en fait le « pack commu » :
   un zip, `Installer.bat`, `Desinstaller.bat`, `LISEZMOI.txt`, sauvegarde de chaque fichier remplacé.
 - Le pack se construit depuis un build validé (`make_pack.sh`), jamais depuis `Blur_test` (qui contient des essais
@@ -741,3 +744,4 @@ tuiles affichées = `MultiplayerConfig.online_playlists` (en ligne), `system_lin
 - 2026-11-28 : commandes séparées confirmées en jeu. Drone v0.6 : noms des joueurs gardés en drone (G lance la caméra depuis le HUD, HUD de sa voiture masqué), caméra bonus J (shunt suivi jusqu'à sa cible, shock : ciel puis le premier), gros plans sans tremblement relatif, `drone_pack` pour jouer en ligne. Pas testé en jeu
 - 2026-11-28 : découpe validée en jeu ; reverses cassées par l'installation de Dubaï = base de Map Builder périmée (26/10), remplacée par le studio 16, 4 maps reconstruites (reverses incluses) ; pack LAN : .bat refaits (parenthèses du chemin « Program Files (x86) » / « Blur(TM) » fermaient le bloc cmd, fenêtre fermée aussitôt), zip mis à jour
 - 2026-11-30 : travaux d'Antigravity / OpenCode relus (hors dépôt : Blur_Online_Test, blur-hooks-rs_work, CrashCaptures) ; erreur AMAX amax.plugins.plugins = BOM UTF-8 dans plugins.lua écrit par Set-Content (PS 5), drone_pack/install.ps1 corrigé ; photocam des missions 44-56 pas encore dans le dépôt
+- 2026-11-30 : pack LAN « Reversed Maps » prêt à distribuer comme Blur music : dépôt public `blur-reversed-maps` préparé en local (README EN / FR débutant à confirmé, CHANGELOG), `lan_pack/make_zip.py` (zip reproductible), installateur v1.0 (sauvegarde à côté de Blur.exe, mise à jour par réinstallation, FR / EN, sans auto-élévation, `Check for updates.bat`), BOM de `plugins.lua` corrigé ; testé hors jeu ; rien publié (fichiers du jeu modifiés dans le zip : à valider)

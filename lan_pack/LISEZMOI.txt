@@ -1,32 +1,112 @@
-Pack LAN Blur Reverse v1 (pour AMAX)
+BLUR - REVERSED MAPS (pack LAN)
+===============================
+(English: README.txt)
 
-Contenu :
-- 23 circuits inversés (nom, vignette, minimaps menu et course). Les IA prennent les raccourcis
-  (sauf le saut de LA River et le parking de Russian Hill).
-- Une tuile « Reversed Maps v1 » dans le menu LAN : une course par circuit inversé, power-ups.
-- 19 IA en course perso (plugin ai19), difficulté montée d'un cran (Normal / Difficile / Hardcore)
-  en course perso LAN et en écran partagé.
-- Les IA ont des mods en course perso (avec l'option Mods activée) : Front Runner, plus un mod
-  parmi Leurre / Aimant / Dégâts de zone / Bouclier supérieur / Bouclier renforcé / Filet de
-  sécurité, plus un parmi CME / Pot-de-vin / Démineur. Toujours le même pour une IA donnée, sur
-  chaque PC. D'après le patch « IA avec mods » de Md (Blur Map Builder, licence MIT :
-  amax\dlls\LICENSE_aimods.txt), appliqué en mémoire par amax\dlls\aimods.dll (Blur.exe n'est
-  pas modifié). En cas de plantage en course : mettre Preset=off dans amax\dlls\aimods.txt
-  (IA sans mods), tous les joueurs de la partie pareil.
-- Aussi en carrière : les IA tiennent mieux leur trajectoire (moins de zigzags) et Shannon,
-  le dernier boss, est plus coriace (« Evil Shannon »).
+Guide complet, avec images et mises à jour : https://github.com/Ov3r-MAG1STR4L/blur-reversed-maps
+Ne télécharger le pack QUE depuis cette page (onglet « Releases »).
 
-Installer
+
+CE QUE LE PACK AJOUTE
+---------------------
+  - 23 circuits inversés : nom, vignette, minicartes, IA qui prennent les raccourcis (sauf le
+    saut de LA River et le parking de Russian Hill). Ils sont dans la liste des courses perso.
+  - Une tuile « Reversed Maps v1 » dans le menu multijoueur LAN : une course par circuit inversé,
+    avec power-ups.
+  - Course perso (LAN et écran partagé) : jusqu'à 19 IA (20 voitures), difficulté montée d'un cran
+    (Normal / Difficile / Hardcore), IA avec des mods quand l'option Mods est activée.
+  - Aussi en carrière : IA qui zigzaguent moins, et Shannon (dernier boss) plus coriace.
+
+
+IL FAUT
+-------
+  - Blur PC avec AMAX installé (dossier « amax » à côté de Blur.exe).
+  - Environ 150 Mo de libre.
+  - Pour jouer à plusieurs en LAN : TOUS les joueurs avec la même version du pack.
+
+
+INSTALLER (pas à pas, débutant)
+-------------------------------
   1. Fermer Blur.
-  2. Mettre ce dossier dans le dossier de Blur (à côté de Blur.exe).
-  3. Double-cliquer sur Installer.bat (il demande les droits administrateur).
+  2. Avant de décompresser : clic droit sur le zip téléchargé > Propriétés > cocher « Débloquer »
+     (en bas) > OK. Sinon Windows affichera « Windows a protégé votre ordinateur » au lancement
+     (dans ce cas : « Informations complémentaires » > « Exécuter quand même »).
+  3. Trouver le dossier de Blur : clic droit sur le raccourci de Blur > « Ouvrir l'emplacement du
+     fichier ». En général : C:\Program Files (x86)\Activision\Blur(TM)
+  4. Décompresser le dossier « Blur_Reversed_Maps » DANS ce dossier, à côté de Blur.exe :
+       C:\Program Files (x86)\Activision\Blur(TM)\Blur_Reversed_Maps\Install.bat
+  5. Double-cliquer sur Install.bat.
+     Si la fenêtre dit que Windows interdit d'écrire : clic droit sur Install.bat >
+     « Exécuter en tant qu'administrateur ».
+  6. Attendre la ligne verte « Pack 1.0 installé », puis appuyer sur une touche.
+  7. Lancer Blur comme d'habitude (avec AMAX).
 
-Désinstaller
-  Double-cliquer sur Desinstaller.bat : chaque fichier remplacé est remis, chaque fichier ajouté
-  est retiré, le jeu redevient exactement comme avant.
 
-Tous les joueurs de la partie LAN doivent avoir la même version du pack (v1).
+JOUER
+-----
+  - Multijoueur > LAN : tuile « Reversed Maps v1 ».
+  - Course perso : les circuits inversés sont dans la liste des circuits.
+  - En LAN, tous les joueurs doivent avoir la même version (le « v1 » du nom de la tuile).
+    Sinon il manque des circuits chez certains : plantage probable.
 
-IMPORTANT : DÉSINSTALLER LE PACK AVANT DE JOUER EN LIGNE (AMAX).
-Le pack modifie des fichiers du jeu utilisés aussi en ligne ; ne pas jouer en ligne avec.
-Ne pas supprimer le dossier pack_backup tant que le pack est installé.
+
+JEU EN LIGNE (AMAX) : DÉSINSTALLER D'ABORD
+------------------------------------------
+  Le pack modifie des fichiers que le jeu utilise aussi en ligne. Avant de jouer en ligne :
+  Uninstall.bat. Après : Install.bat pour revenir aux circuits inversés.
+
+
+METTRE À JOUR
+-------------
+  1. Double-cliquer sur « Check for updates.bat » : il dit quelle version est installée et s'il
+     en existe une plus récente (il ne télécharge rien, il propose seulement d'ouvrir la page).
+  2. Télécharger le nouveau zip sur la page, fermer Blur.
+  3. Supprimer l'ancien dossier Blur_Reversed_Maps, décompresser le nouveau à la même place.
+  4. Install.bat : il remet le jeu d'origine puis installe la nouvelle version, tout seul.
+  Ne jamais supprimer le dossier « Blur_Reversed_Maps_backup » (à côté de Blur.exe) tant que le
+  pack est installé : c'est la copie de vos fichiers d'origine.
+
+
+DÉSINSTALLER
+------------
+  Uninstall.bat (en administrateur si besoin) : chaque fichier remplacé est remis, chaque fichier
+  ajouté est retiré, le jeu redevient exactement comme avant. Ensuite le dossier
+  Blur_Reversed_Maps peut être supprimé.
+
+
+PROBLÈMES
+---------
+  - La fenêtre se ferme aussitôt : vous avez une ancienne version de test ; prendre celle de la page.
+  - « Blur.exe introuvable » : le dossier n'est pas au bon endroit (voir l'étape 4).
+  - « AMAX n'est pas installé » : installer AMAX d'abord (https://amax-emu.com).
+  - Antivirus : un zip neuf qui contient des scripts peut être signalé à tort (verdict « !ml »
+    = supposition automatique). Les .bat et install.ps1 sont du texte lisible avant de lancer ;
+    amax\dlls\aimods.dll est la seule partie compilée (voir « Pour aller plus loin »).
+  - Plantage en course perso : ouvrir amax\dlls\aimods.txt (dans le dossier de Blur), mettre
+    Preset=off (IA sans mods). Tous les joueurs de la partie pareil.
+
+
+POUR ALLER PLUS LOIN (confirmé)
+-------------------------------
+  - Fichiers touchés : gamedata\xt (multiplayer.bin, amax.bin, air.bin, finalracebook.bin,
+    loc\*.loc), gamedata\events\*.csv, gamedata\levels\<ville>\ (actorpack.xt + fichiers .aid
+    des circuits inversés), ui\data (ui_frontend.bpr, minicartes .ipf), amax\plugins\ai19,
+    amax\dlls\aimods.*. Une ligne require("ai19.ai19") est ajoutée à amax\plugins\plugins.lua
+    (votre liste de plugins est gardée).
+  - Sauvegarde : Blur_Reversed_Maps_backup\ = fichiers d'origine remplacés (même arborescence),
+    added.txt = fichiers ajoutés, version.txt = version installée.
+  - Autres mods (Blur Map Builder…) qui modifient les mêmes fichiers : désinstaller ce pack AVANT
+    de les utiliser, puis le réinstaller après. Sinon la désinstallation remettrait les anciens
+    fichiers par-dessus ceux de l'autre mod.
+  - Mods des IA (amax\dlls\aimods.txt) : Preset=player (par défaut), md (les choix de Md) ou off.
+    aimods.dll applique en mémoire le patch « IA avec mods » de Md : Blur.exe n'est pas modifié.
+  - Vérifier le zip : dans PowerShell, Get-FileHash .\Blur_Reversed_Maps_v1.0.zip
+    puis comparer au SHA-256 donné dans les notes de la release.
+
+
+CRÉDITS
+-------
+  - Patch « IA avec mods » : Md (MDPRO, Blur Map Builder), licence MIT, voir
+    files\amax\dlls\LICENSE_aimods.txt.
+  - Merci à l'équipe AMAX qui fait vivre Blur en ligne.
+  Création de fans, sans lien avec Activision ni Bizarre Creations. Blur est une marque de ses
+  propriétaires.

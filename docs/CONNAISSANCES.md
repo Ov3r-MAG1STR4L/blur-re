@@ -1447,6 +1447,22 @@ Releases : 2.6.0 (16/11), 2.6.1 (17/11), 2.6.2 (18/11), 2.7.0 (19/11), 2.7.1 (21
     règle 9 est remise, état de départ « ouvert » (b = 1) sur les jonctions de `OPEN_JUNCTIONS` (hypothèse : règle
     de répartition qui bascule après N voitures pendant T s). Build `reverse_studio16`. Installé dans Blur_test, `lan_pack/files`
     rempli (77 fichiers, `aimods.dll` / `.txt` / licence compris).
+- **Distribution publique « Reversed Maps » (2026-11-30, testé hors jeu, pas publié)** : même forme que Blur music.
+  Dépôt public prévu `Ov3r-MAG1STR4L/blur-reversed-maps` (préparé en local dans `Jeux_WII\blur-reversed-maps` :
+  README EN / FR = didacticiel débutant à confirmé, CHANGELOG), zip en release construit par `lan_pack/make_zip.py`
+  (dossier `Blur_Reversed_Maps` sans version, dates fixes → même zip, même SHA-256 ; version `X.Y` dans
+  `lan_pack/VERSION.txt`, X = `make_reverse.PACK_VERSION` vérifié). Installateur revu : sauvegarde **à côté de
+  `Blur.exe`** (`Blur_Reversed_Maps_backup`, survit au remplacement du dossier du pack ; l'ancien `pack_backup` d'un
+  essai v1 y est déplacé), réinstaller = remettre le jeu puis installer (mise à jour), messages FR / EN selon la
+  langue de Windows, plus d'auto-élévation (comme Blur music : l'antivirus), refus clair sans AMAX / sans droit
+  d'écriture / hors du dossier de Blur, `Check for updates.bat` (API GitHub releases/latest, rien téléchargé).
+  **Le pack LAN écrivait `plugins.lua` avec BOM** (`Set-Content -Encoding UTF8`, PS 5) : même panne AMAX que
+  drone_pack, corrigé (UTF-8 sans BOM, BOM d'origine retiré). Testé sur un faux dossier `Fake (x86)\Blur(TM)` :
+  installation, réinstallation, désinstallation à l'identique (51 fichiers, lecture seule comprise), reprise d'une
+  sauvegarde v1, avis de mise à jour (essayé contre blur-music-pack). Defender : aucune menace.
+  **Contrairement à Blur music, le zip contient des fichiers du jeu modifiés** (49 sur 77 : `.bin`, `.loc`, `.csv`,
+  `actorpack.xt`, `ui_frontend.bpr` 46 Mo…) et une DLL compilée (`aimods.dll`, MIT de Md) : à faire valider par
+  l'utilisateur avant publication.
 - **Limite des 20 voitures : pourquoi elle tient (code source, 2026-11-23, Fort)**. 20 est une constante de
   compilation, pas une donnée : `RaceLogic::MAX_VEHICLES` = 20 (`RLDefinitions.h`, 31 fichiers), `MAX_RACELOGIC_VEHICLES`,
   `MAX_LEVELSTATE_CARS`, `MAX_LEVELRESULT_CARS`, `MAX_NUMBER_AUDIO_CARS`, `PickupPositionActor::MAX_VEHICLES` = 20,
