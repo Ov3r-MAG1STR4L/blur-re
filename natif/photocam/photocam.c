@@ -83,9 +83,9 @@ static Set sets[] = {
     /* power-up camera (2026-11-28): J on / off while following; off again when O / L / P / T pick another car */
     {"PowerKey", 74.f},                                       /* J */
     {"ShuntDist", 7.f}, {"ShuntHeight", 2.5f},                /* m behind / above the shunt missile */
-    {"SkyTime", 0.6f},                                        /* s looking up before the cut to the leader */
+    {"SkyTime", 0.5f},                                        /* s looking up before the cut to the leader (Mission 53) */
     {"SkyPitch", 70.f},                                       /* deg above the horizon */
-    {"SkyDown", 1.4f},                                        /* s gliding down onto the leader */
+    {"SkyDown", 0.6f},                                        /* s gliding down onto the leader (Mission 53) */
     {"ResetKey", 46.f},                                       /* Delete: this mode's live tuning back to default; Shift: all */                                     /* s: camera, zoom and onboard position glide between modes */
     /* follow modes move like a perfectly flown drone (2026-11-27: the thrust-limited autopilot lagged, overshot to
        490 km/h, crashed 13 times and rocked): a critically damped spring to the spot, leaning with its smoothed
@@ -201,6 +201,7 @@ static Mode modes[NMODES + 1] = {          /* dist / height / offset in m (orbit
 };
 static Mode modes_default[NMODES + 1];   /* the table above, kept before photocam_modes.txt is read */
 static volatile int auto_on = 0, auto_mode = M_CHASE, target = 0;
+static volatile int shock_cine_active = 0, shock_selected_mode_g = -1;
 
 /* ---- power-up camera (2026-11-28, the player's idea): with J on, when the followed car fires
    - a shunt: the camera chases the missile, then follows the car it hits;
@@ -328,6 +329,12 @@ static struct {
     int aim_ok;
     float glue_pos[3], car_r[3], car_u[3], car_f[3];
     float trans_left;     /* s left in a mode / car / manual change: camera, zoom and onboard spot glide */
+    float shock_start[3], shock_target[3];   /* shock transition: start and target positions */
+    int shock_trans;      /* 1 while the shock position is being interpolated */
+    int shock_cine;       /* 0=idle 1=sky 2=sky_hold 3=return 4=leader_hold 5=final */
+    float shock_cine_t;   /* timer for current cinematic phase */
+    int shock_selected_mode;  /* -1=none, else mode index to apply at the end */
+    float shock_hold;     /* 2.0 s hold behind leader */
     Quat cam_out;         /* camera written last step (body convention) */
     float fov_out;        /* deg */
     int last_mode, last_target;
@@ -657,6 +664,11 @@ static void __cdecl drone_pre(unsigned cam, float period)
         D.cam_out = D.body;
         D.fov_out = *fov / 0.0174533f;
         D.trans_left = 0.f;
+        D.shock_trans = 0;
+        D.shock_cine = 0;
+        D.shock_cine_t = 0.f;
+        D.shock_selected_mode = -1;
+        D.shock_hold = 2.0f;
         say("drone on at %.1f %.1f %.1f", pos[0], pos[1], pos[2]);
     } else {
         /* the real time since the last call (2 calls per frame: the frame time, then about 0): the drone moves
@@ -716,6 +728,12 @@ static void __cdecl drone_pre(unsigned cam, float period)
         say("follow: %s, car %d%s", modes[mode].name, target, target == 0 ? " (player)" : "");
         if (target != D.last_target) trail_reset();
         if (D.last_mode >= 0) D.trans_left = set("Transition");
+        D.shock_trans = 0;
+        D.shock_cine = 0;
+        D.shock_cine_t = 0.f;
+        D.shock_selected_mode = -1;
+        shock_cine_active = 0;
+        shock_selected_mode_g = -1;
         if ((mode == M_ORBIT || mode == M_SPIRAL) && vehicle(target, P, V, F)) D.orbit = atan2f(pos[0] - P[0], pos[2] - P[2]);
         for (i = 0; i < 3; i++) D.hold[i] = pos[i];
         D.last_mode = mode;
@@ -763,6 +781,11 @@ static void __cdecl drone_pre(unsigned cam, float period)
                 say("power-up camera: shunt fired by car %d", target);
             } else if (sq != PU.seen_shock && shock_firer == target && shock_target >= 0 && shock_target != target) {
                 PU.phase = PU_SKY; PU.t = 0.f; PU.leader = shock_target;
+                D.shock_cine = 1;
+                D.shock_cine_t = 0.f;
+                D.shock_selected_mode = -1;
+                shock_selected_mode_g = -1;
+                shock_cine_active = 1;
                 say("power-up camera: shock fired by car %d, leader car %d", target, shock_target);
             }
         }
@@ -963,6 +986,7 @@ static void __cdecl drone_pre(unsigned cam, float period)
         static const float Z[3] = {0.f, 0.f, 1.f};
         float fw[3], Pl[3], Vl[3], Fl[3];
         PU.t += dt;
+        D.shock_cine = 1;
         qrot(D.cam_out, Z, fw);
         cq = qease(D.cam_out, sky_look(fw, set("SkyPitch")), clampf(6.f * dt, 0.f, 1.f));
         if (PU.t >= set("SkyTime")) {
@@ -970,9 +994,11 @@ static void __cdecl drone_pre(unsigned cam, float period)
                 const Mode *mc = &modes[M_CHASE];
                 float h = sqrtf(Fl[0] * Fl[0] + Fl[2] * Fl[2]);
                 if (h < 1e-3f) { Fl[0] = 0.f; Fl[2] = 1.f; h = 1.f; }
-                pos[0] = Pl[0] - Fl[0] / h * mc->dist;
-                pos[2] = Pl[2] - Fl[2] / h * mc->dist;
-                pos[1] = Pl[1] + mc->height;
+                /* store start and target positions instead of teleporting */
+                for (i = 0; i < 3; i++) D.shock_start[i] = pos[i];
+                D.shock_target[0] = Pl[0] - Fl[0] / h * mc->dist;
+                D.shock_target[2] = Pl[2] - Fl[2] / h * mc->dist;
+                D.shock_target[1] = Pl[1] + mc->height;
                 for (i = 0; i < 3; i++) { D.v[i] = Vl[i]; D.acc_f[i] = 0.f; carry[i] = 0.f; }
                 target = PU.leader;
                 auto_mode = M_CHASE;
@@ -980,20 +1006,80 @@ static void __cdecl drone_pre(unsigned cam, float period)
                 trail_reset();
                 D.aim_ok = 0; D.prev_ok = 0;
                 cq = sky_look(Fl, set("SkyPitch"));
-                D.cam_out = cq;
-                D.trans_left = set("SkyDown");
+                /* do not overwrite D.cam_out: let the transition block ease from sky to target */
+                D.trans_left = 0.f;   /* pause transition during sky_hold */
+                D.shock_trans = 0;
+                D.shock_cine = 2;     /* sky_hold */
+                D.shock_cine_t = 0.f;
                 say("power-up camera: behind the leader, car %d", target);
+            } else {
+                D.shock_trans = 0;
+                D.shock_cine = 0;
+                shock_cine_active = 0;
             }
             PU.phase = PU_NONE;
+        }
+    }
+    /* shock cinematic state machine */
+    if (D.shock_cine == 2) {   /* sky_hold: keep looking up briefly */
+        D.shock_cine_t += dt;
+        cq = D.cam_out;   /* stay looking up, no change */
+        if (D.shock_cine_t >= 0.2f) {   /* Mission 51: shortened sky_hold */
+            D.shock_cine = 3;
+            D.shock_cine_t = 0.f;
+            D.trans_left = set("SkyDown");
+            D.shock_trans = 1;
+        }
+    }
+    if (D.shock_cine == 3 && D.trans_left <= 0.f) {   /* return done -> leader_hold */
+        D.shock_cine = 4;
+        D.shock_cine_t = 0.f;
+        D.shock_hold = 2.0f;
+    }
+    if (D.shock_cine == 4) {   /* leader_hold: stay behind leader for 2 s */
+        float Pl[3], Vl[3], Fl[3];
+        D.shock_cine_t += dt;
+        /* keep tracking the leader position */
+        if (vehicle(target, Pl, Vl, Fl)) {
+            const Mode *mc = &modes[M_CHASE];
+            float h = sqrtf(Fl[0]*Fl[0] + Fl[2]*Fl[2]);
+            if (h < 1e-3f) { Fl[0] = 0.f; Fl[2] = 1.f; h = 1.f; }
+            pos[0] = Pl[0] - Fl[0] / h * mc->dist;
+            pos[1] = Pl[1] + mc->height;
+            pos[2] = Pl[2] - Fl[2] / h * mc->dist;
+        }
+        if (D.shock_cine_t >= D.shock_hold) {
+            D.shock_cine = 5;
+            D.shock_cine_t = 0.f;
+            D.trans_left = set("Transition");
+            /* apply selected mode if any */
+            if (shock_selected_mode_g >= 0 && shock_selected_mode_g <= NMODES) {
+                auto_mode = shock_selected_mode_g;
+                auto_on = 1;
+                D.shock_selected_mode = shock_selected_mode_g;
+            }
+        }
+    }
+    if (D.shock_cine == 5) {   /* final_transition: return to normal or selected mode */
+        if (D.trans_left <= 0.f) {
+            D.shock_cine = 0;
+            D.shock_trans = 0;
+            shock_cine_active = 0;
+            D.shock_selected_mode = -1;
+            shock_selected_mode_g = -1;
         }
     }
     {   /* transition: from the camera / zoom of the last step towards the new ones, reached when it ends */
         float fv = autop ? modes[mode].fov : set("DroneFov");
         if (D.trans_left > 0.f) {
             float k = clampf(2.f * dt / D.trans_left, 0.f, 1.f);   /* twice the linear share: fast start, soft end */
+            if (D.shock_trans) {
+                for (i = 0; i < 3; i++) pos[i] = D.shock_start[i] + (D.shock_target[i] - D.shock_start[i]) * k;
+            }
             cq = qease(D.cam_out, cq, k);
             fv = D.fov_out + (fv - D.fov_out) * k;
             D.trans_left -= dt;
+            if (D.trans_left <= 0.f) D.shock_trans = 0;
         }
         D.cam_out = cq;
         D.fov_out = fv;
@@ -1001,11 +1087,11 @@ static void __cdecl drone_pre(unsigned cam, float period)
     }
     orient[0] = orient2[0] = -cq.x; orient[1] = orient2[1] = -cq.y;   /* the game's convention: conj */
     orient[2] = orient2[2] = -cq.z; orient[3] = orient2[3] = cq.w;
-    if (D.glued) {   /* on the car, its speed; arriving from another mode: glide to the spot */
+    if (D.glued && !D.shock_trans && D.shock_cine == 0) {   /* on the car, its speed; arriving from another mode: glide to the spot */
         float k = D.trans_left > 0.f ? clampf(dt / D.trans_left, 0.f, 1.f) : 1.f;
         for (i = 0; i < 3; i++) { pos[i] += (D.glue_pos[i] - pos[i]) * k; D.v[i] = V[i]; }
     }
-    if (D.follow && set("FollowCollision") == 0.f) {
+    if (D.follow && set("FollowCollision") == 0.f && !D.shock_trans && D.shock_cine == 0) {
         /* through the walls: the DLL moves the camera itself. The game only moves it when it finds ground under the
            new point; inside the scenery it found none, the camera froze then jumped (log 2026-11-27: 720-795 km/h at
            a fixed height). The game gets no velocity, so its own move and contacts do nothing. */
@@ -1283,7 +1369,8 @@ static DWORD WINAPI worker(LPVOID p)
                 if (pp && !was_p) {
                     static int installed;
                     if (!installed && set("Hooks") != 0.f) { installed = 1; powerup_install(); }
-                    pu_on = !pu_on; say("power-up camera %s", pu_on ? "on" : "off");
+                    if (!pu_on) { pu_on = 1; say("power-up camera on"); }
+                    else { say("power-up camera already on (idempotent)"); }   /* feedback: J pressed but already active */
                 }
                 was_p = pp;
             }
@@ -1315,6 +1402,14 @@ static DWORD WINAPI worker(LPVOID p)
                 int d = front && photo && auto_on && (GetAsyncKeyState('0' + k) & 0x8000);
                 if (d && !was_digit[k]) auto_mode = k == 0 ? 10 : k;
                 was_digit[k] = d;
+            }
+            if (shock_cine_active) {   /* during shock, 0-9 record the mode for later, without interrupting */
+                for (k = 0; k < 10; k++) {
+                    int d = front && photo && (GetAsyncKeyState('0' + k) & 0x8000);
+                    static int was_shock_digit[10] = {0};
+                    if (d && !was_shock_digit[k]) shock_selected_mode_g = (k == 0 ? 10 : k);
+                    was_shock_digit[k] = d;
+                }
             }
             {
                 int rr = front && photo && (GetAsyncKeyState(rkey) & 0x8000);
