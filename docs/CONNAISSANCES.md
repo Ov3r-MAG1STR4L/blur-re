@@ -4947,3 +4947,15 @@ Détails : `POWERUP_BEHAVIOUR_STUDY.md` (v3).
 - **Soleil trop fort (utilisateur)** : le terme soleil compte peu (B.y ≈ 0), c'est l'exposition : `EXPOSURE` 2,2 → 1,8.
 - `b2track.MAPS` pointait encore sur les anciens tracés (sans chemins secondaires) et l'ancienne grille de Dubai
   Island : corrigé (`*_trace_v2.json`, grille (−464,5 ; 471,5)). Builds du 24/11 gardés en `files_2026-11-24.bak`.
+- **Découpe confirmée en jeu (utilisateur, 2026-11-28)** : avec `blurmodel_write.alpha_test`, palmiers et palissade
+  perforée laissent voir à travers (« ça fonctionne »).
+- **Reverses qui tombent dans le vide après une map de Dubaï (Confirmé, empreintes)** : un build de Dubaï embarque
+  `amax.bin`, `multiplayer.bin`, `cityandroutenames.loc`, `ui_frontend.bpr` faits par Map Builder sur **sa base**
+  (`bmb_game/Blur Map Builder/base/unpacked/gamedata/xt`, datée du 26/10, sans les reverses) ; l'installer remplaçait
+  ceux du studio des reverses (grilles et références d'origine → chutes, comme le 26/11). Corrigé : base de Map
+  Builder = fichiers de `reverse_studio16` ; `Blur_test` remis à ces fichiers ; anciens gardés dans
+  `blur_extracted/mods/_partages_avant_2026-11-28/`. Les 4 maps reconstruites contiennent les 92 routes et les 657
+  fiches de `multiplayer.bin` du studio 16 (vérifié). **Règle** : après chaque nouveau studio des reverses, recopier
+  ses `amax.bin` / `multiplayer.bin` / `cityandroutenames.loc` dans la base de Map Builder avant tout build de map.
+- `b2track.MAPS` : grille de Marina = case 0 officielle (−435 ; 473) ; l'ancienne (portique, −647 ; 509,5) donnait
+  `start_m` 216 au lieu de 3 632.
