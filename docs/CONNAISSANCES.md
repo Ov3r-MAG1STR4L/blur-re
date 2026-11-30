@@ -4997,3 +4997,7 @@ Détails : `POWERUP_BEHAVIOUR_STUDY.md` (v3).
   `CrashCaptures/Mission56_J_Activation_Work/photocam.c` (pas dans le dépôt) ; `Blur_test` a la DLL de la mission
   53, `Blur_Online_Test` celle du dépôt (v0.6 du 28/11). Mission 58 : collision de la caméra (« Two Sphere ») au
   stade de la conception.
+- **Rapatriement (2026-11-30)** : `natif/photocam/photocam.c` = version de la mission 56 (commit `33409fe` ; compile,
+  `test_drone` tout ok, DLL de même taille que la candidate 56, pas installée). Changements des clones tiers gardés
+  sur une branche locale `correctifs-blur-re`, non poussée : `CrashCaptures/Mission38_Work/blur-lua-loader`
+  (`c278d71`, cstr_to_lossy) et `blur-hooks-rs_work` (`33eb589`).
