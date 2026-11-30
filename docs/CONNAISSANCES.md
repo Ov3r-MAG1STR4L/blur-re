@@ -4972,9 +4972,9 @@ Détails : `POWERUP_BEHAVIOUR_STUDY.md` (v3).
 - **Erreur AMAX « error loading module 'amax.plugins.plugins' » (cause trouvée, Confirmé par les octets)** : le
   `plugins.lua` du jeu installé commence par un **BOM UTF-8** (`EF BB BF`), que Lua 5.1 refuse → aucun plugin ne se
   charge. Message de 152 octets, octet invalide à l'index 150 = `0xEF` de `near 'ï'`. Écrit par
-  `Set-Content -Encoding UTF8` de Windows PowerShell 5 (installateurs `drone_pack` et `lan_pack`). Corrigé dans
-  `drone_pack/install.ps1` (`WriteAllText` sans BOM + retrait d'un BOM présent, testé sous PS 5) ; `lan_pack` signalé
-  à la session du pack. Le fichier du jeu installé reste à réparer par l'utilisateur.
+  `Set-Content -Encoding UTF8` de Windows PowerShell 5 (installateurs `drone_pack` et `lan_pack`). Source unique : `lan_pack/install.ps1` (`drone_pack/make_pack.sh`
+  en tire `drone_pack/install.ps1`, ignoré par git) ; correction (`WriteAllText` sans BOM + retrait d'un BOM présent,
+  testée sous PS 5) confiée à la session du pack, copie générée de `drone_pack` déjà corrigée à la main. Le fichier du jeu installé reste à réparer par l'utilisateur.
 - **photocam (Missions 44-56)** : « Drone Camera 2 », cinématique du Shock (machine à états ciel → maintien → retour
   sur le meneur 2 s → mode choisi pendant le Shock avec 0-9), touche J idempotente, `SkyTime` 0,5 / `SkyDown` 0,6.
   Code relu : cohérent (`NMODES` = `M_DUEL` = 10, tableau de 11). Source la plus récente :
