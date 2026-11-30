@@ -4959,3 +4959,25 @@ Détails : `POWERUP_BEHAVIOUR_STUDY.md` (v3).
   ses `amax.bin` / `multiplayer.bin` / `cityandroutenames.loc` dans la base de Map Builder avant tout build de map.
 - `b2track.MAPS` : grille de Marina = case 0 officielle (−435 ; 473) ; l'ancienne (portique, −647 ; 509,5) donnait
   `start_m` 216 au lieu de 3 632.
+
+## Travaux d'autres IA sur le jeu en ligne (Antigravity, OpenCode, 28-29/11 ; relus le 2026-11-30)
+- **Où** : hors du dépôt. `Jeux_WII/Blur_Online_Test` (copie AMAX pour jouer en ligne : `Blur.exe` + `d3d9.dll`
+  de `blur-hooks-rs` + `amax/dlls` ; **4 liens symboliques vers le vrai jeu** : `UI`, `audio`, `levels`, `models` →
+  tout outil qui écrit là écrit dans le jeu d'origine), `Jeux_WII/blur-hooks-rs_work` (clone de
+  `tobii-dev/blur-hooks-rs`, non commité : journal et `CreateDevice` sans plantage), `Jeux_WII/CrashCaptures`
+  (rapports « Mission 1-58 », binaires candidats et sauvegardes).
+- **lua_hooks.asi** (Missions 38-39) : `CStr::to_str().unwrap()` paniquait sur une chaîne Lua non UTF-8 ;
+  `cstr_to_lossy` (6 sites de `src/hook/api.rs`), candidat dans `CrashCaptures/Mission39/ReleaseCandidate`, posé dans
+  `Blur_Online_Test`.
+- **Erreur AMAX « error loading module 'amax.plugins.plugins' » (cause trouvée, Confirmé par les octets)** : le
+  `plugins.lua` du jeu installé commence par un **BOM UTF-8** (`EF BB BF`), que Lua 5.1 refuse → aucun plugin ne se
+  charge. Message de 152 octets, octet invalide à l'index 150 = `0xEF` de `near 'ï'`. Écrit par
+  `Set-Content -Encoding UTF8` de Windows PowerShell 5 (installateurs `drone_pack` et `lan_pack`). Corrigé dans
+  `drone_pack/install.ps1` (`WriteAllText` sans BOM + retrait d'un BOM présent, testé sous PS 5) ; `lan_pack` signalé
+  à la session du pack. Le fichier du jeu installé reste à réparer par l'utilisateur.
+- **photocam (Missions 44-56)** : « Drone Camera 2 », cinématique du Shock (machine à états ciel → maintien → retour
+  sur le meneur 2 s → mode choisi pendant le Shock avec 0-9), touche J idempotente, `SkyTime` 0,5 / `SkyDown` 0,6.
+  Code relu : cohérent (`NMODES` = `M_DUEL` = 10, tableau de 11). Source la plus récente :
+  `CrashCaptures/Mission56_J_Activation_Work/photocam.c` (pas dans le dépôt) ; `Blur_test` a la DLL de la mission
+  53, `Blur_Online_Test` celle du dépôt (v0.6 du 28/11). Mission 58 : collision de la caméra (« Two Sphere ») au
+  stade de la conception.
