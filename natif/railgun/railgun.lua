@@ -11,11 +11,13 @@
 -- rebuilt table used to read as "Bolt chosen" and the next SetupRace switched the dll back to "on". The user's own
 -- choice is now kept here (`user`), taken only from the power-up screen itself, and put back into every rebuilt
 -- table; the injected values never reach the Lua table outside the SetupRace call.
+--
+-- STAB-10: the dll's three switches are resolved once at the menu and kept (see load_dll).
 local M = {
 	info = {
 		name = "Railgun",
 		description = "Railgun On / Off in the custom race power-up options",
-		version = 0.2,
+		version = 0.3,
 	},
 }
 
@@ -43,13 +45,36 @@ local function pack(...)
 	return { n = select("#", ...), ... }
 end
 
-local function tell_dll(mode)
+-- STAB-10: DLL is a path relative to the process's current folder; it works at the menu but no longer once a race
+-- has loaded (P0 session: 7 calls at the menu, then none reached the dll). The three switches are resolved together,
+-- once, at the first screen (load_dll from wrap) and kept: railgun.dll is pinned, so they stay valid.
+local fns = nil
+
+local function load_dll()
+	if fns then return true end
 	if not (package and package.loadlib) then
 		print_api("railgun: no package.loadlib, the switch cannot reach railgun.dll")
-		return
+		return false
 	end
-	local f, err = package.loadlib(DLL, "railgun_" .. mode)
-	if f then f() else print_api("railgun: " .. tostring(err)) end
+	local t = {}
+	for _, m in ipairs({ "on", "off", "only" }) do
+		local f, err = package.loadlib(DLL, "railgun_" .. m)
+		if not f then
+			print_api("railgun: " .. tostring(err))
+			return false
+		end
+		t[m] = f
+	end
+	fns = t
+	return true
+end
+
+local function tell_dll(mode)
+	if load_dll() then
+		fns[mode]()
+	else
+		print_api("railgun: mode " .. mode .. " not sent, railgun.dll not reached")
+	end
 end
 
 -- keep the user's choice (s holds real choices: read from the power-up buttons, or never injected yet)
@@ -113,6 +138,7 @@ local function wrap()
 		return
 	end
 	wrapped = true
+	load_dll()                                      -- first screen (menu): the relative path still works
 	local org_row = UIButtons.AddTableRow
 	local busy = false
 	UIButtons.AddTableRow = function(table_id, node, option, ...)
