@@ -5001,3 +5001,33 @@ Détails : `POWERUP_BEHAVIOUR_STUDY.md` (v3).
   `test_drone` tout ok, DLL de même taille que la candidate 56, pas installée). Changements des clones tiers gardés
   sur une branche locale `correctifs-blur-re`, non poussée : `CrashCaptures/Mission38_Work/blur-lua-loader`
   (`c278d71`, cstr_to_lossy) et `blur-hooks-rs_work` (`33eb589`).
+
+## Bonus maison : consolidation STAB-02 à STAB-09 (2026-11-30 / 12-01) → `docs/powerups/`
+
+Rapports complets : `docs/powerups/` (RECOVERY-01, STAB-02 à STAB-08, référence native, matrice, feuille de route
+`POWERUPS_MASTER_ROADMAP.md`). Ce qui suit est le résumé des découvertes.
+
+- **Multi-Manager versionné** (commits `6ebcb09` = état joué du 20 au 30 nov., DLL `84d74d0c` ; `7e97502` = STAB-02 +
+  Lua STAB-08). DLL installée dans Blur_test : `1cb7d4fc`, 20 patchs + crochet `Delete`, épinglée, threads créés
+  après les patchs (plus de plantage si le chargement est refusé). **Confirmé** en jeu : 85 tirs / 85 destructions
+  (30 nov.).
+- **Tous les emplacements de bonus d'origine ont un type fixe** : 1 647 / 1 647 (listes solo), 1 654 / 1 654 (multi),
+  aucun `ConstantShuffle`. En carrière, le jeu ne tire jamais au sort, donc **le Railgun ne peut pas y apparaître**.
+  En course perso (multijoueur), `ForceRandomisePickups` → `SetRandomPickupTypeMpSetup` retire au sort tous les
+  emplacements (bonus aléatoires) ou seulement ceux d'un type décoché. **Confirmé** (données + source privée).
+- Le Railgun a un poids parce que le type 10 est **absent** de `mPickupProbabilities` (`fProb` = 1). Le compteur
+  `draws` ne compte que les emplacements `ConstantShuffle` : ses 0 sont normaux. `mOverrideNonRandomPickups` existe
+  mais n'est **jamais** mis à vrai. **Confirmé** (source privée).
+- **Mode Railgun seul** : chaque écran de course perso relit les réglages natifs à son entrée
+  (`Mp_ReadCustomRaceSettings`, `MpGuiBank.luac`) et `Amax.SetupRace` est appelé à chaque sortie. Les valeurs
+  injectées par la Lua (Bolt + aléatoire) étaient donc relues comme un vrai choix (`lan_on` 3 → 2). **Confirmé**
+  (bytecode). Corrigé dans `railgun.lua` (STAB-08, enveloppe de la relecture), installé, **non validé en jeu**.
+  Les clients LAN reçoivent toujours « Bolt + aléatoire ».
+- Noms des bonus d'origine en **MAJUSCULES** dans `common.loc` : `RAILGUN` est conforme. Deux noms par type :
+  `PickupType.LocString` et `ui.bin loc_id_name` (SuperShield : 21130432, absente des `.loc`). **Confirmé** (données).
+- Couleur HUD du Railgun **perdue** : le `ui.bin` de Blur_test (28 nov.) est l'original (rose). **Confirmé**.
+- Rétroviseur : lumières **et** particules coupées pour tous les bonus ; `mirror_particles` ne rendrait que les
+  particules. Ce qui doit se voir dans le rétroviseur doit être un maillage. **Fort**.
+- Tir d'une IA silencieux (charge et tir joués seulement pour un humain), sons hors moteur (pause et volumes du jeu
+  ignorés). **Confirmé** (code).
+- Décalages `LevelState` +0xC6 / +0xC8 / +0xD0 et acteur +0xE6 utilisés par la DLL : **non vérifiés** dans l'exe.
