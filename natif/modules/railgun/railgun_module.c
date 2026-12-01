@@ -1229,5 +1229,12 @@ void Railgun_SetDirAndLog(const char *dir, FILE *log, CustomInstance *registry_b
 }
 
 /* ---- Lua exports (re-exported via blur_mods.c) ---- */
-void Railgun_SetLanOn(int v)  { lan_on = v; say("lan_on = %d", v); }
+/* STAB-11: the Lua calls this before every race (custom race screens, career PrepLoading), so it is also the
+   race setup: an AI's unfired railgun (armed[]) must not reach the next race's first original Bolt. */
+void Railgun_SetLanOn(int v)
+{
+    lan_on = v;
+    memset(armed, 0, sizeof armed);
+    say("lan_on = %d (race setup: AI railguns cleared)", v);
+}
 int  Railgun_GetLanOn(void)   { return lan_on; }
