@@ -3,7 +3,7 @@
 - **Date** : 2026-12-01.
 - **Périmètre** : `natif\modules\railgun\railgun_module.c`, fonction `Railgun_SetLanOn` uniquement.
 - **Installé** (sur autorisation) : `Blur_test\amax\dlls\railgun.dll`.
-- **Statut** : **non validé en jeu**.
+- **Statut** : **validé en jeu** le 2026-12-01 (§6).
 
 ## 1. Défaut
 
@@ -44,3 +44,16 @@ Un « Recommencer » depuis le menu pause ne passe peut-être pas par `SetupRace
 | 3 | (facultatif) refaire 1 puis 2 une fois de plus | idem |
 
 **Retour arrière** : recopier `sauvegardes_stab11\amax\dlls\railgun.dll` dans `Blur_test\amax\dlls\`.
+
+## 6. Résultat de la session de validation (2026-12-01, journal 18:33)
+
+Journaux sauvegardés (hors dépôt) : `rapports_powerups\logs_STAB11_20261201_1842\`.
+
+| # | Observé | Journal | Verdict |
+|---|---|---|---|
+| 1 | Railgun seul | `lan_on = 3 (race setup…)`, 72 tirs, 72 destructions | **réussi** |
+| 2 | carrière : aucun Railgun vu | `lan_on = 2 (race setup…)` (ligne 179), puis **0** tir et **0** destruction jusqu'à la fin du journal | **réussi** |
+
+Total : 72 tirs, 28 voitures, 69 murs. Aucun plantage.
+
+Réserve : le journal ne dit pas si une IA avait un Railgun non tiré à la fin de la course 1. Le cas exact de la fuite n'est donc pas prouvé reproduit. En revanche, le vidage a bien lieu avant l'épreuve de carrière, et le code ne laisse plus d'autre chemin.
