@@ -1,5 +1,6 @@
 /* railgun_module.c - Railgun powerup module for the Multi-Manager architecture.
-   Migrated from railgun.c v7. Keeps all 17 patches, all audio, all hooks.
+   Migrated from railgun.c v7/v8: its 19 patches + 2 (railgun-only actor init, optional mirror particles),
+   plus the Delete hook in common/custom_manager.c. STAB-02: threads started last, explicit railgun-only only.
    Uses InstanceRegistry instead of rails[32]. */
 #include <windows.h>
 #include <stdio.h>
@@ -44,6 +45,7 @@ static unsigned      pending_uid;
 static int           armed[32];
 static int           in_trigger = 0, in_trigger_rear = 0;
 static int           test_mode = 0;
+static int           rg_mirror_particles = 0;   /* railgun.txt "mirror_particles": 0 (default) = mirror as in the game */
 static int           lan_on = 1;
 static volatile LONG draws = 0;
 static volatile LONG passes = 0, walls_cnt = 0, shields_cnt = 0, fired_cnt = 0;
@@ -221,10 +223,11 @@ static void load_sounds(void)
 static int rg_loop_voice[INSTANCE_REGISTRY_CAPACITY];
 static int rg_loop_init = 0;
 
-/* Audio thread control */
-static HANDLE        g_audio_thread = NULL;
-static HANDLE        g_audio_stop_ev = NULL;
-static volatile LONG g_audio_running = 0;
+/* Thread lifecycle (STAB-02 / B1): permanent residence.
+   The dll is pinned by blur_mods.c once every patch is in place, then the two threads are started. They run
+   until the process ends (Windows terminates them at exit); there is no stop signal, no per-thread dll
+   reference and no FreeLibraryAndExitThread: nothing waits for an event that can never come. */
+static volatile LONG g_audio_running = 0;   /* 1 while the sound output is open (diagnostic only) */
 
 static void loops(void)
 {
@@ -292,10 +295,10 @@ static DWORD WINAPI audio_thread(LPVOID unused)
     load_sounds();
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
 
-    if (waveOutOpen(&out, WAVE_MAPPER, &fmt, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR || !(mix_out = out)) {
-        say("no sound output (waveOutOpen failed)");
+    if (!ev || waveOutOpen(&out, WAVE_MAPPER, &fmt, (DWORD_PTR)ev, 0, CALLBACK_EVENT) != MMSYSERR_NOERROR || !(mix_out = out)) {
+        /* this thread only: it ends here, the game and the patches go on without railgun sounds */
+        say("DEGRADED: no sound output (event or waveOutOpen failed), railgun sounds disabled");
         if (ev) CloseHandle(ev);
-        g_audio_running = 0;
         return 0;
     }
 
@@ -308,16 +311,10 @@ static DWORD WINAPI audio_thread(LPVOID unused)
 
     g_audio_running = 1;
 
+    /* Runs until the process ends. ev and the waveOut handle stay open for the whole process: Windows
+       reclaims them at exit, nothing closes them while this thread uses them. */
     for (;;) {
-        /* Check termination signal every 20ms or buffer event */
-        DWORD wait_res;
-        HANDLE wait_handles[2];
-        wait_handles[0] = g_audio_stop_ev;
-        wait_handles[1] = ev;
-
-        wait_res = WaitForMultipleObjects(g_audio_stop_ev ? 2 : 1, g_audio_stop_ev ? wait_handles : &ev, FALSE, 20);
-        if (wait_res == WAIT_OBJECT_0 && g_audio_stop_ev) break; /* Stop signaled */
-        if (!g_audio_running) break;
+        WaitForSingleObject(ev, 20);   /* a buffer came back, or 20 ms */
 
         for (b = 0; b < NBUF; b++) {
             if (!(hdr[b].dwFlags & WHDR_DONE)) continue;
@@ -342,20 +339,6 @@ static DWORD WINAPI audio_thread(LPVOID unused)
             waveOutWrite(out, &hdr[b], sizeof hdr[b]);
         }
     }
-
-    /* Clean exit of audio thread */
-    if (mix_out) {
-        waveOutReset(mix_out);
-        for (b = 0; b < NBUF; b++) {
-            waveOutUnprepareHeader(mix_out, &hdr[b], sizeof hdr[b]);
-        }
-        waveOutClose(mix_out);
-        mix_out = NULL;
-    }
-    if (ev) CloseHandle(ev);
-    g_audio_running = 0;
-    say("audio thread cleanly terminated");
-    return 0;
 }
 
 /* ---- Own effects (rail_level) ---- */
@@ -476,7 +459,7 @@ void Railgun_OnDestroy(CustomInstance *inst)
         }
     }
     if (rs) {
-        say("railgun destroyed: %d pierced, %d walls", rs->pierced, 0);
+        say("railgun destroyed: %d pierced (%d vehicle(s), %d wall(s))", rs->pierced, rs->pierced - rs->walls, rs->walls);
         free_rail_state(rs);
     }
     if (inst) inst->custom_data = NULL;
@@ -711,6 +694,7 @@ static int __cdecl wall_hit(void *self, const char *result)
     now = GetTickCount();
     if (now - rs->last_wall > WALL_GAP_MS) {
         rs->pierced++;
+        rs->walls++;
         InterlockedIncrement(&walls_cnt);
         play_at(S_HIT_WALL, result ? (const float *)(result + 0x10) : NULL);
     }
@@ -837,59 +821,55 @@ static __declspec(naked) void next_eax_thunk(void)
     }
 }
 
-/* ---- Track pickup setup & LAN Railgun-only synchronization ---- */
+/* 1 if [p, p+len) lies in one committed, readable region */
+static int readable(const void *p, unsigned len)
+{
+    MEMORY_BASIC_INFORMATION m;
+    if (!p || !VirtualQuery(p, &m, sizeof m) || m.State != MEM_COMMIT ||
+        (m.Protect & (PAGE_NOACCESS | PAGE_GUARD)))
+        return 0;
+    return (const char *)p + len <= (const char *)m.BaseAddress + m.RegionSize;
+}
+
+/* ---- Track pickup setup (railgun-only, host's explicit request only) ---- */
 static void __cdecl setup_pickup_actor(void *actor)
 {
     unsigned char *a = (unsigned char *)actor;
-    unsigned char *ls;
-    int i, count;
-    unsigned char *prob_data;
-    int vanilla_checked = 0;
-    int any_vanilla_positive = 0;
-    int all_vanilla_zero = 0;
+    unsigned char *ls, *prob_data = NULL;
+    int i, count = 0;
 
-    if (!a) return;
-    ls = *(unsigned char **)(a + 0x1B0); /* mpLevelState */
+    /* STAB-02: railgun-only exists ONLY on the host's explicit request (Lua -> railgun_only -> lan_on 3).
+       No more auto-detection from "8 vanilla probabilities at zero": a race set up without power-ups must
+       stay without power-ups. Nothing is written into LevelState any more (mPickupsEnabled is the game's,
+       the v8 Lua keeps the Bolt on behind the scenes so the game enables the positions itself). */
+    if (!a || lan_on != 3) return;
+    ls = (unsigned char *)CM_SafeReadUint((unsigned)(a + 0x1B0)); /* mpLevelState */
     if (ls) {
-        count = *(int *)(ls + 0xD0);
-        prob_data = *(unsigned char **)(ls + 0xC8);
-        if (prob_data && count >= 8) {
-            for (i = 0; i < count; i++) {
-                int type = *(int *)(prob_data + i * 8);
-                float prob = *(float *)(prob_data + i * 8 + 4);
-                if (type >= 0 && type <= 7) {
-                    vanilla_checked++;
-                    if (prob > 0.0f) {
-                        any_vanilla_positive = 1;
-                        break;
-                    }
-                }
+        count = (int)CM_SafeReadUint((unsigned)(ls + 0xD0));
+        prob_data = (unsigned char *)CM_SafeReadUint((unsigned)(ls + 0xC8));
+        /* the whole table must be committed, readable memory, else it is not read at all */
+        if (count < 8 || count > 64 || !readable(prob_data, count * 8))
+            prob_data = NULL;
+    }
+
+    /* Inconsistent state guard: railgun-only was asked (lan_on 3) but this race draws vanilla power-ups other
+       than the Bolt. Either lan_on is stale (a later race that did not go through the custom-race Lua, e.g.
+       career) or the setup is not ours: stop forcing, never add. The v8 Lua keeps only the Bolt on, and the
+       Bolt is type 3, so "any vanilla type but 3 above zero" is the signal. */
+    if (prob_data) {
+        for (i = 0; i < count; i++) {
+            int type = *(int *)(prob_data + i * 8);
+            float prob = *(float *)(prob_data + i * 8 + 4);
+            if (type >= 0 && type <= 7 && type != 3 && prob > 0.0f) {
+                lan_on = 1;
+                say("setup_pickup_actor: vanilla power-up %d in this race, railgun-only dropped (lan_on 3 -> 1)", type);
+                return;
             }
         }
     }
-    all_vanilla_zero = (vanilla_checked >= 8 && !any_vanilla_positive);
-
-    /* Railgun-only auto-detection: works on BOTH host and LAN clients.
-       On host: Lua already called tell_dll("only") -> lan_on=3, and all vanilla probs are zero.
-       On client: lan_on defaults to 1, but prob_data is synchronized via network.
-       We rely ONLY on all_vanilla_zero to decide, NOT on a stale lan_on==3 from a previous race. */
-    if (lan_on > 0 && all_vanilla_zero) {
-        if (lan_on != 3) {
-            lan_on = 3;
-            say("setup_pickup_actor: auto-detected Railgun-only race (all 8 vanilla probs zero), lan_on set to 3");
-        }
-        if (ls) {
-            ls[0xC6] = 1; /* mpLevelState->mPickupsEnabled = true */
-        }
-        a[0xE6] = 1;         /* mEnabled = true */
-        *(int *)(a + 0x1C0) = 0xA; /* mPickupType = 10 (Railgun) */
-        *(int *)(a + 0x1C4) = 0xA; /* mNextPickupType = 10 (Railgun) */
-    } else if (lan_on == 3 && !all_vanilla_zero) {
-        /* Previous race was railgun-only but this one has vanilla powerups.
-           Reset lan_on so spawn/shuffle/next thunks stop forcing type 10. */
-        lan_on = 1;
-        say("setup_pickup_actor: vanilla powerups detected, reverting lan_on from 3 to 1");
-    }
+    /* Host asked for railgun-only: this position shows a railgun now and next (same as GenerateNextPickupType). */
+    *(int *)(a + 0x1C0) = 0xA; /* mPickupType = 10 (Railgun) */
+    *(int *)(a + 0x1C4) = 0xA; /* mNextPickupType = 10 (Railgun) */
 }
 
 static __declspec(naked) void init_actor_thunk(void)
@@ -1020,6 +1000,15 @@ static Patch patches[] = {
     {0x4294C5, 5, "f7d1214828",         RAW,  NULL, "MirrorView: keep DynamicEffectRenderer enabled (particles in mirror)", {0}, 0, 0},
 };
 
+#define MIRROR_VIEW_SITE 0x4294C5
+
+/* Optional patches. MirrorView changes the rear-view mirror for EVERY effect of the game (original power-ups
+   included), not only the railgun: off unless railgun.txt says "mirror_particles 1". */
+static int patch_wanted(const Patch *p)
+{
+    return p->addr != MIRROR_VIEW_SITE || rg_mirror_particles;
+}
+
 static void unhex(const char *s, unsigned char *out, int n)
 {
     int i; unsigned v;
@@ -1040,11 +1029,15 @@ int Railgun_Apply_Patches(void)
     int i, n = (int)(sizeof patches / sizeof *patches);
     DWORD tmp;
 
-    /* Phase 1: Pre-flight check on ALL patch sites */
+    int done = 0;
+
+    /* Phase 1: Pre-flight check on every wanted patch site (an optional patch switched off is neither checked
+       nor written: its site keeps the game's bytes and whatever another mod may have put there) */
     for (i = 0; i < n; i++) {
         Patch *p = &patches[i];
         p->to = to[i];
         p->applied = 0;
+        if (!patch_wanted(p)) continue;
         unhex(p->orig, want, p->len);
         if (!CM_SafeReadUint(p->addr) || memcmp((void *)p->addr, want, p->len) != 0) {
             say("Railgun pre-flight: bytes at 0x%X (%s) mismatch – TRANSACTION ABORTED (nothing patched)", p->addr, p->what);
@@ -1056,6 +1049,7 @@ int Railgun_Apply_Patches(void)
     for (i = 0; i < n; i++) {
         Patch *p = &patches[i];
         unsigned char *site = (unsigned char *)p->addr;
+        if (!patch_wanted(p)) { say("skipped 0x%X: %s (option off)", p->addr, p->what); continue; }
         memset(put, 0x90, sizeof put);
         if (p->kind == PTR) {
             *(void **)put = p->to;
@@ -1082,10 +1076,11 @@ int Railgun_Apply_Patches(void)
         VirtualProtect(site, p->len, p->orig_protect, &tmp);
         FlushInstructionCache(GetCurrentProcess(), site, p->len);
         p->applied = 1;
+        done++;
         say("patched 0x%X: %s", p->addr, p->what);
     }
 
-    say("All 21 Railgun patches successfully and transactionally applied");
+    say("All %d wanted Railgun patches (of %d) successfully and transactionally applied", done, n);
     return 1;
 
 rollback:
@@ -1146,6 +1141,7 @@ static void load_settings(void)
             else if (!strcmp(key, "delay"))   rg_front_delay  = v[0];
             else if (!strcmp(key, "rear_delay")) rg_rear_delay = v[0];
             else if (!strcmp(key, "test"))    test_mode       = v[0] != 0;
+            else if (!strcmp(key, "mirror_particles")) rg_mirror_particles = v[0] == 1.f; /* only an explicit 1 turns it on */
             else if (!strcmp(key, "impact_range")) rg_impact_range = v[0];
             else if (!strcmp(key, "loop_range"))   rg_loop_range   = v[0];
             else if (!strcmp(key, "fire_range"))   rg_fire_range   = v[0];
@@ -1165,6 +1161,7 @@ static void load_settings(void)
         rg_base_damage, rg_falloff[0], rg_falloff[1], rg_falloff[2], rg_crush);
 }
 
+/* every 2 s, until the process ends */
 static DWORD WINAPI reporter(LPVOID unused)
 {
     LONG a=0,b=0,c=0,d=0,e=0;
@@ -1178,51 +1175,49 @@ static DWORD WINAPI reporter(LPVOID unused)
     }
 }
 
-/* ---- Railgun_Init (called from DllMain via blur_mods.c) ---- */
+/* ---- Railgun_Init (called from DllMain via blur_mods.c) ----
+   Settings + patch transaction only. No thread, no event, no file handle kept: on failure the patches are
+   already rolled back by Railgun_Apply_Patches and nothing of ours remains alive, so DllMain may safely
+   return FALSE. */
 int Railgun_Init(void)
 {
-    HANDLE t;
     /* rg_dir and rg_log must already be set by blur_mods.c before calling this */
     srand(GetTickCount());
     load_settings();
     if (test_mode) say("TEST MODE: every Bolt the player picks up becomes a railgun");
 
-    /* Create stop event before audio thread starts */
-    if (!g_audio_stop_ev) {
-        g_audio_stop_ev = CreateEventA(NULL, TRUE, FALSE, NULL);
-    }
-    t = CreateThread(NULL, 0, audio_thread, NULL, 0, NULL);
-    if (t) g_audio_thread = t;
-
     if (!Railgun_Apply_Patches()) {
-        say("Railgun_Init: patch transaction FAILED");
-        Railgun_Shutdown();
+        say("Railgun_Init: patch transaction FAILED (nothing patched, no thread started)");
         return 0;
     }
-
-    t = CreateThread(NULL, 0, reporter, NULL, 0, NULL);
-    if (t) CloseHandle(t);
     say("Railgun module initialised successfully");
     return 1;
 }
 
-void Railgun_Shutdown(void)
+static int start_thread(LPTHREAD_START_ROUTINE fn, const char *name)
 {
-    if (g_audio_running && g_audio_stop_ev) {
-        InterlockedExchange(&g_audio_running, 0);
-        SetEvent(g_audio_stop_ev);
-        if (g_audio_thread) {
-            WaitForSingleObject(g_audio_thread, 200);
-            CloseHandle(g_audio_thread);
-            g_audio_thread = NULL;
-        }
+    HANDLE t = CreateThread(NULL, 0, fn, NULL, 0, NULL);
+    if (!t) {
+        say("DEGRADED: %s thread not started (CreateThread error %lu)", name, GetLastError());
+        return 0;
     }
-    if (g_audio_stop_ev) {
-        CloseHandle(g_audio_stop_ev);
-        g_audio_stop_ev = NULL;
-    }
-    Railgun_Rollback_Patches();
-    say("Railgun module cleanly shut down");
+    CloseHandle(t);   /* the handle only: the thread lives on, nobody ever waits for it */
+    return 1;
+}
+
+/* Last step of a successful init, called once the dll is pinned (blur_mods.c). Neither thread is needed by
+   the patches: the audio thread only plays the railgun sounds (its queue just stays full without it), the
+   reporter only writes the counters. A failure is therefore an explicit, logged degraded mode (no sounds or
+   no counters), never a silent one and never a reason to undo working patches. Returns a bit mask:
+   bit 0 audio started, bit 1 reporter started (3 = all). */
+int Railgun_StartThreads(void)
+{
+    int ok = 0;
+    if (start_thread(audio_thread, "audio"))       ok |= 1;
+    if (start_thread(reporter,     "reporter"))    ok |= 2;
+    say(ok == 3 ? "threads: audio and reporter started (resident until the process ends)"
+                : "threads: DEGRADED start, mask %d (1 = audio, 2 = reporter)", ok);
+    return ok;
 }
 
 /* Called from blur_mods.c DllMain to pass the directory and logfile */

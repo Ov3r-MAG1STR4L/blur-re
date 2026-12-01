@@ -18,3 +18,4 @@ volume 0.7       # master volume of the railgun sounds (Md: lower the base)
 duck 0.45        # how much the game (and the music) goes down during the player's charge, like the Shunt (0 = none)
 duck_release 1.0 # s to come back after the shot
 rear_offset 4.5  # m: a rear shot starts this far behind the front firing point (the back of the car)
+mirror_particles 0 # Multi-Manager only. 1 = particles in the rear-view mirror for ALL effects (original power-ups too); 0, absent or invalid = game's mirror

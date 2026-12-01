@@ -17,3 +17,11 @@ edits/*_preview.png
 viewer/*/*.bin
 viewer/*/*.b64.txt
 viewer/*/*.json
+
+# Natif : artefacts de build et sauvegardes locales des missions (empreintes dans les rapports)
+natif/**/*.dll
+natif/**/*.dll.bak
+natif/**/*.obj
+natif/**/*.lib
+natif/**/*.exp
+natif/_backups_*/

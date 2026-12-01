@@ -32,7 +32,8 @@
 
 /* ---- RailState: per-instance flight state ---- */
 typedef struct {
-    int   pierced;    /* number of vehicles or walls pierced */
+    int   pierced;    /* number of vehicles or walls pierced (drives the damage falloff) */
+    int   walls;      /* walls crossed: wall_hit contacts more than WALL_GAP_MS apart (STAB-02) */
     DWORD last_wall;  /* GetTickCount of last wall pierce */
     int   rear;       /* 0 = forward shot, 1 = rear shot */
     char *bal;        /* Bolt Normal balancing pointer ([self+0x56C]) */
@@ -60,10 +61,10 @@ extern float rg_loop_range;
 extern float rg_fire_range;
 
 /* ---- Module public prototypes ---- */
-int  Railgun_Init(void);                                                 /* load settings + apply patches (returns 1 on success) */
+int  Railgun_Init(void);                                                 /* load settings + apply patches (returns 1 on success); starts no thread */
 int  Railgun_Apply_Patches(void);                                        /* returns 1 if all applied, 0 if rolled back */
 void Railgun_Rollback_Patches(void);
-void Railgun_Shutdown(void);                                             /* clean thread termination and voice cleanup */
+int  Railgun_StartThreads(void);                                         /* audio + reporter, resident until process exit; mask 1|2, logged */
 void Railgun_SetDirAndLog(const char *dir, FILE *log, CustomInstance *registry_base);
 void Railgun_SetLanOn(int v);
 int  Railgun_GetLanOn(void);
