@@ -3,7 +3,7 @@
 - **Date** : 2026-12-01.
 - **Périmètre** : `natif\railgun\railgun.lua` uniquement.
 - **Installé** (même jour, sur autorisation) : `Blur_test\amax\plugins\railgun\railgun.lua` = `013c5790…` ; ancienne version sauvegardée dans `sauvegardes_stab10\amax\plugins\railgun\` (`67730e13…`, `SHA256SUMS.txt`). DLL inchangée, rien lancé.
-- **Statut** : **non validé en jeu**.
+- **Statut** : **validé en jeu** le 2026-12-01 (§7), avec un défaut distinct découvert en carrière (STAB-11).
 
 ## 1. Défaut traité
 
@@ -59,3 +59,34 @@ Si l'hypothèse est fausse (par exemple, `loadlib` réussit mais l'appel est per
 | 5 | une épreuve de carrière | aucun Railgun | `lan_on = 2` |
 
 **Retour arrière** : recopier `_backups_stab10_avant\railgun.lua` (ou, en jeu, `67730e13…`).
+
+## 7. Résultat de la session de validation (2026-12-01, journal 17:13)
+
+Journaux sauvegardés (hors dépôt) : `rapports_powerups\logs_STAB10_20261201_1733\`.
+
+| # | Observé (utilisateur) | Journal | Verdict |
+|---|---|---|---|
+| 1 | Railguns | `lan_on = 2` | **réussi** |
+| 2 | Railgun Off : aucun Railgun | `lan_on = 0` (7 lignes) | **réussi** |
+| 3 | Railgun seul : uniquement des Railguns | `lan_on = 3` **après** une course (ligne 75, après 12 destructions), 65 tirs dans cette course | **réussi** (défaut P0 corrigé) |
+| 4 | Shunt + Railgun : les deux | `lan_on = 2` après la course « seul » (ligne 192) | **réussi** |
+| 5 | carrière : **une IA a tiré un Railgun** | `lan_on = 2` (ligne 215), puis 1 destruction | **échec**, cause ci-dessous |
+
+Total : 90 tirs, 33 voitures, 83 murs, 2 boucliers, 90 destructions. Aucun plantage.
+
+Le journal ne marque pas le départ des courses : le découpage course par course est déduit de l'ordre des lignes et des destructions.
+
+**Preuve du correctif** : des changements de mode (`3`, puis `2`) arrivent à la DLL **après** une course, ce qui n'arrivait jamais en P0. L'hypothèse du chemin relatif est donc confirmée par l'effet.
+
+### Railgun d'IA en carrière : cause (CODE, CONFIRMÉ par lecture)
+
+- Une IA qui ramasse un Railgun (type 10) reçoit à la place un Bolt, et `armed[véhicule] = 1` (`pick`, crochet 0x47CC60).
+- Son prochain Bolt tiré devient un Railgun (`bolt_setup` : `armed[f]` → `super_setup`), puis `armed[f] = 0`.
+- **`armed[]` n'est jamais remis à zéro entre deux courses.** Une IA qui finit la course 4 avec un Railgun non tiré garde `armed = 1`. En carrière, le même numéro de véhicule tire un **Bolt d'origine**, et celui-ci devient un Railgun.
+- Les emplacements de la carrière ne créent toujours pas de Railgun (STAB-06). C'est une **fuite d'état**, pas un tirage.
+
+**Correctif proposé (STAB-11, DLL, à autoriser)** :
+- vider `armed[]` dans `Railgun_SetLanOn`, appelé par la Lua avant **chaque** course (perso et carrière, `PrepLoading`) ;
+- ajouter une ligne de journal « race setup » pour délimiter les courses.
+
+Il faut recompiler `blur_mods.dll` et la réinstaller. Limite : un « Recommencer » depuis le menu pause ne repasse peut-être pas par `SetupRace`. Une fuite resterait alors possible, mais dans le même mode de course.
