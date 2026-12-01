@@ -5031,3 +5031,12 @@ Rapports complets : `docs/powerups/` (RECOVERY-01, STAB-02 à STAB-08, référen
 - Tir d'une IA silencieux (charge et tir joués seulement pour un humain), sons hors moteur (pause et volumes du jeu
   ignorés). **Confirmé** (code).
 - Décalages `LevelState` +0xC6 / +0xC8 / +0xD0 et acteur +0xE6 utilisés par la DLL : **non vérifiés** dans l'exe.
+
+## Bonus maison : validation P0 en jeu (2026-12-01) → `docs/powerups/P0_VALIDATION_REPORT.md`
+
+- **CONFIRMÉ** : moteur du Railgun stable en charge : 225 tirs (92 voitures, 267 murs, 22 boucliers), 225 destructions, aucun plantage, son et image fluides, Alt+Tab sans incident. Carrière sans Railgun ; 8 bonus cochés + aléatoire OFF = aucun Railgun (prévision STAB-06 juste).
+- **CONFIRMÉ** : `restore_user` (STAB-08) garde le vrai choix à l'écran (Bolt et Aléatoire non cochés après une course « Railgun seul »).
+- **CONFIRMÉ (défaut)** : après la première course, plus aucune ligne `lan_on` dans `blur_mods.log` (7 × `lan_on = 2` au menu, puis rien). Conséquences : Railgun Off ignoré (Railguns présents) et « Railgun seul » = Railguns + Bolts.
+- **HYPOTHÈSE forte** : `package.loadlib(".\amax\dlls\railgun.dll")` échoue (chemin relatif au dossier courant, qui changerait au chargement d'une course ; erreur visible seulement dans la console AMAX). Aucun module n'importe `SetCurrentDirectory` en clair. Correctif proposé : garder en cache les fonctions `railgun_*` résolues au menu.
+- **CONFIRMÉ** : le rétroviseur ne montre pas la lumière du rayon, seulement le projectile (même limite que fumées et phares).
+- Retour utilisateur audio : le tir d'une IA ne s'entend pas ; il faut séparer le tir comme le Shunt (`ShuntCharge` audible par le tireur seul, `ShuntFire` entendu des adversaires) pour `railgun_fire` et `railgun_fire_rear` ; boucles de vol trop faibles.
